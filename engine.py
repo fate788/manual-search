@@ -171,6 +171,24 @@ class Passage:
         return result
 
 
+@dataclass(frozen=True)
+class TeamPassage(Passage):
+    document: str
+    revision: int
+    source_url: str
+
+    def public(self, snippet=None, score=None):
+        version = f"v{self.revision}"
+        row = dict(id=f"{self.project}-{version}-L{self.start}", project=self.project,
+                   document=self.document, title=self.chapter, text=self.text,
+                   start=self.start, end=self.end, version=version, revision=self.revision,
+                   kind="team", url=self.source_url, sourceUrl=self.source_url,
+                   snippet=snippet or self.text)
+        if score is not None:
+            row["score"] = round(score, 3)
+        return row
+
+
 def read_passages(project):
     lines = (CORPUS / f"{project}.md").read_text(encoding="utf-8").splitlines()
     chapter = "项目介绍"
@@ -205,6 +223,10 @@ def terms_for(text, enhanced):
 @lru_cache(maxsize=2)
 def index(enhanced):
     passages = [p for project in SOURCES for p in read_passages(project)]
+    return build_index(passages, enhanced)
+
+
+def build_index(passages, enhanced):
     vectors = []
     for p in passages:
         vector = terms_for(p.text, enhanced)
@@ -217,6 +239,11 @@ def index(enhanced):
     lengths = [sum(vector.values()) for vector in vectors]
     mean = sum(lengths) / len(lengths)
     return passages, vectors, idf, [0.65 + 0.35 * n / mean for n in lengths]
+
+
+@lru_cache(maxsize=2)
+def workspace_index(additions, enhanced):
+    return build_index([*index(enhanced)[0], *additions], enhanced)
 
 
 def get_sections():
@@ -263,8 +290,30 @@ def scope_for(question, project):
     return cues or set(SOURCES)
 
 
+QUANTITY = re.compile(r"(?:几|多少)\s*(?:个)?\s*(工作日|自然日|小时|分钟|秒|天|周|月|年|次|台|份|元|人|页|字节)")
+NUMBER = r"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万半]+)\s*个?\s*"
+
+
+def lacks_quantity(question, text):
+    return any(not re.search(NUMBER + unit, text) for unit in QUANTITY.findall(question))
+
+
+def related_evidence(question, section):
+    """Cheap guard against selecting a different subject; the final review is human."""
+    query = normalize(question)
+    text = normalize(section["text"] + " " + section["title"])
+    if (lacks_quantity(query, text) or
+            any(request.search(query) and not needed.search(text) for request, needed in POLICY_EVIDENCE)):
+        return False
+    terms = set(terms_for(FILLER.sub(" ", PRODUCT_NAMES.sub(" ", query)), True))
+    common = terms & set(terms_for(text, True))
+    return bool(common) and (len(common) >= 2 or any(t.isascii() or len(t) >= 3 for t in common))
+
+
 def missing_evidence(question, passage):
-    text = normalize(passage.text)
+    text = normalize(passage.chapter + " " + passage.text if isinstance(passage, TeamPassage) else passage.text)
+    if isinstance(passage, TeamPassage) and lacks_quantity(question, text):
+        return True
     if any(request.search(question) and not needed.search(text) for request, needed in POLICY_EVIDENCE):
         return True
     # Unknown exact record identifiers or software/format names should not be
@@ -274,15 +323,16 @@ def missing_evidence(question, passage):
     if any(token not in common and token not in text and not (concepts(token) & concepts(text)) for token in identifiers):
         return True
     versions = re.findall(r"\bv\d+(?:\.\d+)+", question, re.ASCII)
-    if any(v != SOURCES[passage.project][2] for v in versions):
+    edition = f"v{passage.revision}" if isinstance(passage, TeamPassage) else SOURCES[passage.project][2]
+    if any(v != edition for v in versions):
         return True
     if re.search(r"(?:今天|明天|后天|本周|下周|\d{1,2}月\d{1,2}[日号]).{0,15}(?:还有号|有无号|能挂号|剩几个号|有空位|还能挂)", question):
         return True
     return False
 
 
-def rank(query, scope, enhanced):
-    passages, vectors, idf, norms = index(enhanced)
+def rank(query, scope, enhanced, search_index):
+    passages, vectors, idf, norms = search_index
     content_query = FILLER.sub(" ", PRODUCT_NAMES.sub(" ", query)) if enhanced else query
     tokens = terms_for(content_query, enhanced)
     weights = {t: term_weight(t) * idf[t] for t in tokens if t in idf}
@@ -319,11 +369,12 @@ def supported(query, hit):
             or len(overlap) > 1 or coverage >= 0.68)
 
 
-def search(question, project="all", method="hybrid"):
+def search(question, project="all", method="hybrid", additions=()):
     """Return up to three ranked references and an independently gated answer."""
     if not isinstance(question, str):
         raise ValueError("问题必须是文本")
-    if project not in {*SOURCES, "all"}:
+    added_projects = {p.project for p in additions}
+    if project not in {*SOURCES, *added_projects, "all"}:
         raise ValueError("未知手册")
     if method == "keyword":
         method = "baseline"
@@ -332,12 +383,15 @@ def search(question, project="all", method="hybrid"):
     enhanced = method == "hybrid"
     query = normalize(question.strip())
     scope = scope_for(query, project) if enhanced else (set(SOURCES) if project == "all" else {project})
-    top = rank(query, scope, enhanced)
+    if project == "all":
+        scope.update(added_projects)
+    search_index = workspace_index(tuple(additions), enhanced) if additions else index(enhanced)
+    top = rank(query, scope, enhanced, search_index)
     result = dict(method=method, status="insufficient", answer="所查手册没有提供足以回答这个问题的原文。",
                   citations=[], results=[row for row, _, _, _ in top])
     if not top:
         return result
-    if not supported(query, top[0]):
+    if not supported(query, top[0]) or (additions and lacks_quantity(query, top[0][2].text)):
         return result
     citations = [top[0][0]]
     if enhanced:
@@ -348,8 +402,9 @@ def search(question, project="all", method="hybrid"):
         if 2 <= len(clauses) <= 3:
             distinct = {}
             for clause in clauses:
-                hits = rank(clause, scope, enhanced)
-                if not hits or not supported(clause, hits[0]) or hits[0][1] < 0.28:
+                hits = rank(clause, scope, enhanced, search_index)
+                if (not hits or not supported(clause, hits[0]) or hits[0][1] < 0.28 or
+                        additions and lacks_quantity(clause, hits[0][2].text)):
                     break
                 row = hits[0][0]
                 distinct[row["id"]] = row

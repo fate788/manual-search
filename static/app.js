@@ -1,233 +1,237 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const projects = {all:"全部手册", clinic:"门诊", ledger:"双账"};
-const samples = [
-  ["clinic", "候补排到我之后，能留多久？错过了怎么办？"],
-  ["ledger", "再次运行同一份样例账单，还能看到原来的复核记录吗？"],
-  ["clinic", "预约窗口周末几点下班？"]
-];
-let library;
-let report;
-let askRequest;
-let lastAnswer;
-let revision = 0;
-let previousView = "";
-let focusResult = false;
-let focusFilter = false;
-
-function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const paths = {
+  library:'<path d="M3 5.5c3.5-.6 6.4.1 9 2 2.6-1.9 5.5-2.6 9-2v13c-3.5-.6-6.4.1-9 2-2.6-1.9-5.5-2.6-9-2zM12 7.5v13"/>',
+  books:'<rect x="3" y="4" width="5" height="16" rx="1"/><path d="M5 7h1M10 5h4v15h-4zM16 6l3-1 3 14-3 1z"/>',
+  desk:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/>',
+  inbox:'<path d="M3 14l3-8h12l3 8v5H3zM3 14h5l2 2h4l2-2h5"/>',
+  chart:'<path d="M4 4v16h16M8 16v-4M12 16V7M16 16v-6"/>',
+  code:'<path d="m9 7-5 5 5 5m6-10 5 5-5 5"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  search:'<circle cx="10" cy="10" r="6.2"/><path d="m15 15 5 5"/>',arrow:'<path d="M4 12h15m-5-5 5 5-5 5"/>',
+  file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 3h6"/>',
+  filter:'<path d="M4 7h16M6 12h12m-9 5h6"/>', check:'<path d="m4 12 5 5L20 6"/>',upload:'<path d="M12 15V4m-4 4 4-4 4 4M4 14v6h16v-6"/>'
+};
+function icon(name) {
+  return `<i class="icon" aria-hidden="true"><svg viewBox="0 0 24 24">${paths[name] || ""}</svg></i>`;
 }
-function githubLink(url, label, className = "source-link") {
-  try {
-    const link = new URL(url);
-    if (link.protocol === "https:" && link.hostname === "github.com") {
-      return '<a class="'+className+'" href="'+esc(link.href)+'" target="_blank" rel="noopener">'+esc(label)+' ↗</a>';
-    }
-  } catch { /* A local excerpt is still available when there is no external URL. */ }
-  return "";
+document.querySelectorAll("[data-icon]").forEach(el => { el.innerHTML = icon(el.dataset.icon); el.setAttribute("aria-hidden","true"); });
+const portable = Boolean(window.manualOffline);
+$("workspace-mode").textContent = portable ? "此浏览器工作区" : "本机团队工作区";
+const titles = {ask:"支持工作台",read:"手册库",gaps:"待补问题",evaluation:"检索评测",publish:"发布手册"};
+const examples = [["clinic","候补的号能留多久？"],["ledger","再次运行相同样例，会创建新批次吗？"]];
+let documents=[], sections=[], gaps=[], lastAnswer=null, lastGap=null, report=null;
+let revision=0, activeAsk=null, returnGap="", noticeTimer=0, gapReason="feedback", focusFilter=false;
+let context={view:"ask", parts:[], params:new URLSearchParams()};
+const projects = {all:"全部手册",clinic:"门诊",ledger:"双账"};
+const docName = id => documents.find(d=>d.id===id)?.title || projects[id] || id;
+const isTeam = d => d?.kind==="team";
+const pathPart = value=>encodeURIComponent(String(value));
+function readLink(project,id="",version="") {
+  return "#read/"+pathPart(project)+(id?"/"+pathPart(id):"")+(version?"?revision="+pathPart(version):"");
 }
-function readLink(project, id) {
-  return "#read/"+encodeURIComponent(project)+(id ? "/"+encodeURIComponent(id) : "");
+function askLink(q,project="all"){return "#ask?"+new URLSearchParams({q,project});}
+function gapLink(filter,id=""){return "#gaps/"+filter+(id?"/"+pathPart(id):"");}
+function external(url,label){
+  if(!url)return "";
+  try {const u=new URL(url);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)return "";}
+  catch{return "";}
+  return `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 }
-function lineRange(section) {
-  return section.start === section.end ? "第 "+section.start+" 行" : "第 "+section.start+"–"+section.end+" 行";
+function lineRange(s){return "第 "+s.start+(s.start!==s.end?"–"+s.end:"")+" 行";}
+function dateLabel(value){
+  if(!value)return "";
+  const d=new Date(value);
+  return Number.isNaN(+d)?"": new Intl.DateTimeFormat("zh-CN",{year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
 }
-function documentName(section) {
-  return section.document || projects[section.project] || section.project;
+function badge(d){return `<span class="doc-icon ${d.id==="ledger"?"ledger":isTeam(d)?"team":""}">${icon("file")}</span>`;}
+function btn(href,text,kind="secondary",symbol=""){return `<a class="btn ${kind}" href="${esc(href)}">${symbol?icon(symbol):""}${esc(text)}</a>`;}
+function header(title,desc="",actions=""){
+  $("page-heading").textContent=title;$("page-caption").textContent=desc;$("page-caption").hidden=!desc;
+  $("page-actions").innerHTML=actions;
 }
-function feedback(text, retry) {
-  return '<p class="feedback" role="status">'+esc(text)+(retry ? ' <button type="button" class="text-action" data-retry>重试</button>' : "")+'</p>';
-}
+function statusTag(done){return `<span class="status ${done?"done":""}">${done?"已解决":"待处理"}</span>`;}
+function notify(message){$("notice").textContent=message;$("notice").hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{$("notice").hidden=true;},3300);}
+function showError(el,msg){el.textContent=msg;el.hidden=false;}
 async function api(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) {
-    let message;
-    try { message = (await response.json()).error; } catch { /* Fall back to the status code. */ }
-    throw new Error(typeof message === "string" ? message : "服务暂时无法响应 ("+response.status+")");
+  const response=portable?await window.manualOffline.request(url,options):await fetch(url,options);
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error || "工作区请求失败，请重试。");
+  return data;
+}
+const post=(url,payload,signal)=>api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal});
+function picker(name,value,items,label){
+  const selected=items.find(([v])=>String(v)===String(value)) || items[0];
+  const list=items.map(([v,t])=>`<button type="button" data-pick="${esc(v)}" aria-pressed="${String(v)===String(selected[0])}">${esc(t)}</button>`).join("");
+  return `<details class="picker" data-picker="${esc(name)}" data-value="${esc(selected[0])}"><summary aria-label="${esc(label+"，"+selected[1])}">${icon("filter")}<span>${esc(selected[1])}</span></summary><div class="picker-list" role="group" aria-label="${esc(label)}">${list}</div></details>`;
+}
+function scopes(){
+  return [["all","全部手册"],...documents.map(d=>[d.id,d.title])];
+}
+function getPick(id){return document.querySelector('[data-picker="'+id+'"]')?.dataset.value || "all";}
+function setRail(){
+  const open=gaps.filter(g=>g.status==="open").length;
+  $("rail-count").hidden=!open;$("rail-count").textContent=open;
+}
+function docRow(d){
+  const type=isTeam(d)?"团队手册":"内置手册";
+  return `<a class="doc-row" href="${esc(readLink(d.id))}">${badge(d)}<div class="doc-copy"><strong>${esc(d.title)}</strong><span>${type} · ${esc(d.version)} · ${esc(d.sections)} 段原文</span></div><i class="doc-arrow" aria-hidden="true">›</i></a>`;
+}
+function searchForm(q,scope){
+  const sampleLinks=examples.map(([p,t])=>`<button type="button" data-example="${esc(askLink(t,p))}">${esc(t.replace(/[？?]$/,""))}</button>`).join("");
+  return `<section class="hero ${q?"compact":""}" aria-label="查证手册"><div class="hero-inner"><h2>查证手册</h2><form id="ask-form"><div class="searchbox">${icon("search")}<label for="question" class="sr-only">你的问题</label><input id="question" type="text" autocomplete="off" maxlength="500" required value="${esc(q)}" placeholder="输入支持问题，查找答案和原文出处"><button class="btn primary" type="submit">查询${icon("arrow")}</button></div><div class="search-tools">${picker("scope",scope,scopes(),"查询范围")}<div class="suggestions"><span>常用</span>${sampleLinks}</div></div></form></div></section>`;
+}
+function gapRow(g,href,selected=false){
+  return `<a class="gap-row" href="${esc(href)}" ${selected?'aria-current="true"':""}><div class="doc-copy"><strong>${esc(g.question)}</strong><span>${esc(docName(g.project))} · ${esc(dateLabel(g.createdAt))}</span></div><i class="doc-arrow" aria-hidden="true">›</i></a>`;
+}
+function home(){
+  const open=gaps.filter(g=>g.status==="open");
+  const team=documents.filter(isTeam);
+  const sorted=[...team].reverse().concat(documents.filter(d=>!isTeam(d))).slice(0,4);
+  const trials=!team.length?`<div class="example-link"><div><b>IT 服务台 · 备用设备借用</b><p>用示例条款试一次发布与补充依据。</p></div><a class="text-link" href="#publish?example=1">试用手册 →</a></div>`:"";
+  return `<div class="dashboard-grid"><section class="panel"><header class="section-head"><h2>现行手册 <span class="count">${documents.length}</span></h2><a class="text-link" href="#read">查看手册库 →</a></header>${sorted.map(docRow).join("") || '<p class="feedback">导入第一份手册后即可查证。</p>'}${trials}</section><section class="panel"><header class="section-head"><h2>待补问题 <span class="count">${open.length}</span></h2><a class="text-link" href="#gaps">查看队列 →</a></header>${open.length?open.slice(0,3).map(g=>gapRow(g,gapLink("open",g.id))).join(""):'<div class="empty-brief"><span class="empty-icon">'+icon("inbox")+'</span><div><strong>暂无待处理问题</strong><p>把一线反馈交给手册维护人员核对。</p><button type="button" class="action-link empty-action" data-register="manual">登记待补问题 →</button></div></div>'}</section></div>`;
+}
+function highlighted(section, answer=""){
+  const t=section.text;
+  const matches=[section.snippet,...answer.split(/(?<=[。！？])|\n/u)].map(s=>String(s||"").trim()).filter(s=>s&&t.includes(s)&&s!==t);
+  const ranges=matches.map(s=>[t.indexOf(s),t.indexOf(s)+s.length]).sort((a,b)=>a[0]-b[0]||b[1]-a[1]);
+  if(!ranges.length)return "<mark>"+esc(t)+"</mark>";
+  let pos=0,html="";
+  for(const [start,end] of ranges){if(start<pos)continue;html+=esc(t.slice(pos,start))+"<mark>"+esc(t.slice(start,end))+"</mark>";pos=end;}
+  return html+esc(t.slice(pos));
+}
+function sourceCard(s,index,answer) {
+  return `<details class="source-box" id="evidence-${index}" ${index===0?"open":""}><summary><span>${esc(s.title)}<span>${esc(s.document)} · ${esc(s.version)} · ${esc(lineRange(s))}</span></span></summary><div class="source-body" tabindex="-1"><blockquote>${highlighted(s,answer)}</blockquote><div class="source-links"><a href="${esc(readLink(s.project,s.id,s.revision))}">在手册中定位 →</a>${external(s.sourceUrl||s.url,"外部原文")}</div></div></details>`;
+}
+function drawAnswer(q,scope,r){
+  const ok=r.status==="answered";
+  const cited=new Set(r.citations.map(s=>s.id)),other=r.results.filter(s=>!cited.has(s.id));
+  const mode=ok?(r.mode==="model"?"本地模型整理":"原文摘录"):"资料不足";
+  const evidence=ok?r.citations.map((s,i)=>sourceCard(s,i,r.answer)).join(""):documents.filter(d=>scope==="all"||d.id===scope).map(docRow).join("");
+  const related=other.length?`<details class="drop more"><summary>其他匹配段落 · ${other.length}</summary><ul class="result-list">${other.map(s=>`<li><a href="${esc(readLink(s.project,s.id,s.revision))}">${esc(s.title)}</a><span class="meta">${esc(lineRange(s))}</span></li>`).join("")}</ul></details>`:"";
+  return `<div class="answer-grid"><article class="panel answer-main"><div class="mode">${icon(ok?"file":"inbox")} ${mode}</div><h2 id="answer-title" tabindex="-1">${esc(q)}</h2><p class="answer-text">${esc(r.answer)}</p>${r.modeNote && r.resolutionId ? '<p class="hint resolution-hint">已由维护人员核对依据</p>' : ''}<div class="answer-actions">${ok?'<button type="button" class="btn secondary" data-copy-answer>复制答复与出处</button>':""}<button class="${ok?"action-link":"btn primary"}" type="button" data-register="${ok?"feedback":"insufficient"}">${ok?"依据不全，登记待补":"登记待补问题"}</button><a class="text-link" href="#ask">新查询</a></div><div id="reply-copy"></div></article><aside class="panel answer-side"><h2>${ok?"引用原文":"已查范围"}</h2>${evidence}${related}</aside></div>`;
+}
+async function drawDesk(params,n){
+  const q=(params.get("q")||"").trim(),scope=params.get("project")||"all";
+  header(q?"手册查证":"支持工作台",q?"":"查询产品规则，核对出处，跟进知识库里尚未解决的问题。",btn("#publish","导入手册","secondary","plus"));
+  $("view").innerHTML=searchForm(q,scope)+'<div id="ask-output"></div>';
+  if(!q){$("ask-output").innerHTML=home();return;}
+  const key=scope+"\n"+q;
+  if(lastAnswer?.key===key){$("ask-output").innerHTML=drawAnswer(q,scope,lastAnswer.result);return;}
+  $("ask-output").innerHTML='<p class="feedback busy" role="status">正在查找相关段落…</p>';
+  activeAsk=new AbortController();
+  const result=await post("/api/ask",{question:q,project:scope},activeAsk.signal);
+  if(n!==revision)return;
+  lastAnswer={key,question:q,project:scope,result,hash:location.hash};
+  $("ask-output").innerHTML=drawAnswer(q,scope,result);
+  $("answer-title").focus({preventScroll:true});
+}
+
+
+function catalogRows(query=""){
+  const found=documents.filter(d=>d.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  return found.map(d=>{
+    const type=isTeam(d)?"团队维护":"固定来源",published=d.versions?.find(v=>v.revision===d.revision)?.publishedAt;
+    return `<a class="library-item" href="${esc(readLink(d.id))}"><div class="lib-ident">${badge(d)}<div><b>${esc(d.title)}</b><small>${type} · ${d.sections} 段原文</small></div></div><span>${esc(d.version)}</span><span class="doc-date meta">${esc(dateLabel(published)||"内置快照")}</span><span class="doc-arrow">›</span></a>`;
+  }).join("") || '<p class="feedback">没有匹配的手册。</p>';
+}
+function catalog(){
+  header("手册库","维护当前使用的手册，按版本追溯引用。",btn("#publish","导入手册","primary","plus"));
+  $("view").innerHTML=`<section class="panel"><div class="catalog-toolbar"><h2>全部手册 <span class="count">${documents.length}</span></h2><label class="filter-input">${icon("search")}<span class="sr-only">按名称筛选手册</span><input id="library-filter" type="search" placeholder="按名称筛选手册"></label></div><div class="library-item table-labels" aria-hidden="true"><span>手册名称</span><span>现行版本</span><span class="doc-date">发布</span><span></span></div><div id="catalog-rows">${catalogRows()}</div></section>`;
+}
+async function reader(project,sectionId,params,n){
+  const doc=documents.find(d=>d.id===project);
+  if(!doc)throw new Error("没有找到这份手册。");
+  let ver=Number(params.get("revision"))||doc.revision||1;
+  if(sectionId && !params.has("revision") && !sections.some(s=>s.id===sectionId)){
+    const data=await api("/api/sections/"+pathPart(sectionId));
+    if(data.section.project!==project)throw new Error("段落不属于所选手册。");
+    ver=data.section.revision;
   }
-  return response.json();
+  const data=await api("/api/documents/"+pathPart(project)+"?revision="+ver);
+  if(n!==revision)return;
+  const snapshot=data.document, rows=data.sections, archived=ver!==(doc.revision||1);
+  const chosen=sectionId && rows.find(s=>s.id===sectionId);
+  const groups=new Map();
+  rows.forEach(s=>{if(!groups.has(s.title))groups.set(s.title,[]);groups.get(s.title).push(s);});
+  const versions=(doc.versions||[{revision:1,version:doc.version}]).slice().sort((a,b)=>b.revision-a.revision).map(v=>[v.revision,v.version+(v.revision===doc.revision?" · 现行":" · 历史")]);
+  header(doc.title,(archived?"历史版本":"现行版本")+" · "+snapshot.version+" · "+rows.length+" 段原文",
+    isTeam(doc)?btn("#publish/"+pathPart(project),"发布新版","primary","upload"):btn("#read","返回手册库"));
+  const queryLink = doc.title===window.manualWorkflowExample?.title
+    ? '<a class="action-link" href="'+esc(askLink(window.manualWorkflowExample.question,project))+'">试问续借期限 →</a>'
+    : '<a class="action-link" href="#ask?project='+pathPart(project)+'">在本册中查证 →</a>';
+  const returnLink=lastAnswer?`<a class="action-link" href="${esc(lastAnswer.hash)}">← 返回上次查询</a>`:"";
+  const body=[...groups].map(([title,items])=>`<section class="manual-chapter"><h3>${esc(title)}</h3>${items.map(s=>{
+    const selected=s.id===sectionId;
+    const saved=lastAnswer?.result.citations.find(c=>c.id===s.id);
+    const html=selected&&saved?highlighted(saved,lastAnswer.result.answer):esc(s.text);
+    const href=readLink(project,s.id,ver);
+    return `<article class="section-item ${selected?"is-linked":""}" id="passage-${esc(s.id)}" tabindex="-1"><a class="section-id" href="${esc(href)}">${esc(lineRange(s))}</a><p>${html}</p><div class="source-links"><button type="button" data-copy-link="${esc(href)}">复制段落链接</button>${selected?returnLink:""}</div></article>`;
+  }).join("")}</section>`).join("");
+  $("view").innerHTML=`<div class="reader-layout"><aside class="panel reader-index"><h2>章节目录</h2><nav aria-label="章节">${[...groups].map(([title,items])=>`<a href="${esc(readLink(project,items[0].id,ver))}">${esc(title)}</a>`).join("")}</nav></aside><article class="panel reader-paper"><div class="reader-meta">${picker("version",ver,versions,"当前阅读版本")}${external(snapshot.sourceUrl||snapshot.url,"查看来源")}${queryLink}${returnLink}</div>${sectionId&&!chosen?'<p class="feedback">这个版本未收录所指定的段落。</p>':""}${body}</article></div>`;
+  if(chosen){const el=$("passage-"+chosen.id);el.focus({preventScroll:true});el.scrollIntoView({block:"start"});}
 }
-function getLibrary() {
-  if (!library) library = api("/api/documents").catch(error => { library = null; throw error; });
-  return library;
+function exampleContent(project){
+  const e=window.manualWorkflowExample;
+  $("doc-title").value=e.title;$("doc-content").value=project?e.updated:e.initial;
+  $("file-label").textContent=project?"已填入含续借条款的示例":"已填入设备借用示例";
 }
-function volume(doc, selected) {
-  const revision = String(doc.version || "").slice(0,12);
-  const title = esc(doc.title).replace(/工作台$/, '<span class="term">工作台</span>');
-  return '<a class="volume '+(doc.id === "ledger" ? "ledger" : "")+'" href="'+esc(readLink(doc.id))+'"'+
-    (selected ? ' aria-current="page"' : '')+'><span><b>'+title+'</b><small>README'+
-    (revision ? ' · '+esc(revision) : '')+'</small></span></a>';
-}
-async function updateShelf() {
-  try {
-    const {documents} = await getLibrary();
-    $("shelf").innerHTML = documents.map(doc => volume(doc,false)).join("");
-  } catch (error) {
-    $("shelf").innerHTML = feedback("目录载入失败。"+error.message, true);
+async function publisher(project,params,n){
+  let data;
+  if(project){
+    if(!isTeam(documents.find(d=>d.id===project)))throw new Error("只有团队维护的手册可发布新版。");
+    data=await api("/api/documents/"+pathPart(project));
+    if(n!==revision)return;
   }
+  const doc=data?.document;
+  header(project?"发布手册新版":"导入团队手册",project?"发布后默认检索新版，旧引用继续定位到原版本。":"发布后即可在工作台检索，并把原文作为支持答复的依据。",btn(project?readLink(project):"#read","返回手册库"));
+  const allowedExample=!project || doc.title===window.manualWorkflowExample?.title;
+  $("view").innerHTML=`<div class="publish-layout"><form class="panel form-panel" id="publish-form" data-project="${esc(project||"")}" data-revision="${esc(doc?.revision||"")}" novalidate><h2>${project?"修订内容":"手册内容"}</h2><div class="upload">${icon("upload")}<span id="file-label">Markdown / TXT · UTF-8 · 最大 256 KiB</span><label class="btn secondary">选择文件<input id="doc-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" aria-label="选择手册文件"></label></div>
+    <label class="field">手册名称<input id="doc-title" required maxlength="96" value="${esc(doc?.title||"")}" placeholder="例如：IT 服务台设备借用手册"></label>
+    <label class="field">来源网址 <em>选填，可填写团队文档链接</em><input id="doc-url" type="url" value="${esc(doc?.sourceUrl||doc?.url||"")}" placeholder="https://"></label>
+    <label class="field">正文<textarea id="doc-content" required rows="10" placeholder="粘贴条款正文，用 Markdown 标题划分章节。">${esc(data?.content||"")}</textarea></label>
+    <p class="form-error" role="alert" id="publish-error" hidden></p><div class="import-foot"><span class="hint">${project?"当前版本 "+esc(doc.version):"保存为第一个发布版本"}</span><button type="submit" class="btn primary">${project?"发布新版":"发布手册"}${icon("arrow")}</button></div></form><aside class="panel import-side"><h2>${allowedExample?"设备借用示例":"版本留档"}</h2><p>${allowedExample?(project?"在新版加入备用设备的续借期限，再用新条款处理待补问题。":"导入一份可编辑的 IT 手册，体验发布、查证与补充规则。"):"旧答复保留引用的原始版本。发布后可回到待补问题，为对应问题选择新依据。"}</p>${allowedExample?'<button type="button" class="btn secondary" data-fill-example>填入设备借用示例</button>':""}</aside></div>`;
+  if(params.get("example")==="1"&&allowedExample)exampleContent(project);
 }
-function showSamples() {
-  $("ask-output").innerHTML = '<div class="block-head"><h2>从常见问题开始</h2></div><div class="sample-grid">'+
-    samples.map(([project,question],index) => '<button type="button" class="sample" data-sample="'+index+'">'+
-      '<span class="path">'+projects[project]+'手册</span><strong>'+esc(question)+'</strong><i class="arrow" aria-hidden="true"></i></button>').join("")+'</div>'+
-    '<div id="chapter-index"></div>';
-  getLibrary().then(({documents,sections}) => {
-    const container = $("chapter-index");
-    if (!container) return;
-    const groups = documents.map(doc => {
-      const chapters = new Map();
-      for (const section of sections.filter(s => s.project === doc.id && s.title !== "项目介绍")) {
-        if (!chapters.has(section.title)) chapters.set(section.title,section);
-      }
-      const items = [...chapters.values()].map(s => '<a href="'+esc(readLink(s.project,s.id))+'">'+
-        esc(s.title)+'<span class="meta">L'+esc(s.start)+'</span></a>').join("");
-      return '<div class="chapter-group"><h3>'+esc(doc.title)+'</h3><div>'+items+'</div></div>';
-    });
-    container.innerHTML = '<h2 class="block-label">按章节查阅</h2><div class="chapters">'+groups.join("")+'</div>';
-  }).catch(() => { /* The catalogue retry control handles a failed request. */ });
+function eligible(g){
+  return sections.filter(s=>g.project==="all"||s.project===g.project||(!isTeam(documents.find(d=>d.id===g.project))&&isTeam(documents.find(d=>d.id===s.project))));
 }
-function selectedScope() {
-  return document.querySelector('.scopes input:checked').value;
+function gapPanel(g){
+  if(!g)return '<article class="panel"><div class="empty-brief"><span class="empty-icon">'+icon("check")+'</span><div><strong>这个队列暂时为空</strong><p>在工作台登记资料缺口后，可在这里选择原文并完成复核。</p></div></div></article>';
+  const done=g.status==="resolved";
+  const currentDoc=documents.find(d=>d.id===g.project);
+  const editLink=isTeam(currentDoc)?"#publish/"+pathPart(currentDoc.id):"#publish";
+  const evidence=done?`<div class="evidence-panel"><h3>结案依据</h3>${g.evidence?sourceCard(g.evidence,0,""):""}${g.note?'<div class="resolved-note"><b>处理说明</b><p>'+esc(g.note)+'</p></div>':""}<p class="hint">结案于 ${esc(dateLabel(g.resolvedAt))}</p><a class="action-link" href="${esc(askLink(g.question,g.project))}">重新查证这个问题 →</a></div>`:
+    `<form class="evidence-panel" id="resolve-form" data-gap="${esc(g.id)}"><div class="heading-row"><h3>关联原文并结案</h3><a href="${editLink}" class="text-link">${isTeam(currentDoc)?"发布新版":"补充手册"} ↗</a></div><div class="evidence-tools"><label class="filter-input">${icon("search")}<span class="sr-only">筛选证据段落</span><input id="evidence-search" type="search" placeholder="输入条款关键词，筛选现行段落"></label></div><div id="evidence-options" class="evidence-options" role="radiogroup" aria-label="选择结案依据"></div><div id="selected-evidence"></div><label class="field">处理说明 <em>选填</em><textarea id="resolution-note" rows="2" maxlength="1000" placeholder="记录适用条件或给支持人员的说明"></textarea></label><p class="form-error" role="alert" id="resolve-error" hidden></p><div class="form-end"><button type="submit" class="btn primary" disabled>确认结案</button></div></form>`;
+  return `<article class="panel case-panel">${statusTag(done)}<h2>${esc(g.question)}</h2><p class="meta">${esc(docName(g.project))} · ${esc(g.reason==="insufficient"?"未找到充分依据":"人工反馈")} · ${esc(dateLabel(g.createdAt))}</p>${evidence}</article>`;
 }
-function setScope(project) {
-  document.querySelector('.scopes input[value="'+(Object.hasOwn(projects, project) ? project : "all")+'"]').checked = true;
+function drawOptions(g,filter,keep=""){
+  const all=eligible(g);
+  const words=filter.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const shown=all.filter(s=>{const t=(s.document+" "+s.title+" "+s.text).toLocaleLowerCase();return words.every(w=>t.includes(w));});
+  const host=$("evidence-options");
+  host.innerHTML=shown.map(s=>`<label class="evidence-option"><input name="evidence" type="radio" value="${esc(s.id)}" ${s.id===keep?"checked":""}><span>${esc(s.title)} · ${esc(lineRange(s))}</span><small>${esc(s.document)} · ${esc(s.text.slice(0,68))}</small></label>`).join("")||'<p class="feedback">没有匹配的原文。可以更换关键词，或先发布手册。</p>';
+  const selected=shown.find(s=>s.id===keep);
+  $("selected-evidence").innerHTML=selected?`<blockquote>${esc(selected.text)}</blockquote>`:"";
+  $("resolve-form").querySelector('[type=submit]').disabled=!selected;
 }
-function setQuestion(question, project) {
-  $("question").value = question;
-  setScope(project);
-}
-function submitQuestion(question, project) {
-  const trimmed = question.trim();
-  if (!trimmed) {
-    $("question").setCustomValidity("请先输入问题。");
-    $("question").reportValidity();
-    return;
+function queue(filter,id){
+  if(!["open","resolved","all"].includes(filter))filter="open";
+  const requested=id && gaps.find(g=>String(g.id)===String(id));
+  if(requested && filter!=="all" && requested.status!==filter){
+    history.replaceState(null,"",gapLink(requested.status,requested.id));filter=requested.status;
   }
-  const params = new URLSearchParams({q:trimmed, project});
-  focusResult = true;
-  const hash = "#ask?"+params;
-  if (location.hash === hash) { lastAnswer = null; navigate(); }
-  else location.hash = hash;
+  const list=gaps.filter(g=>filter==="all"||g.status===filter);
+  lastGap=id?requested:list[0];
+  header("待补问题","把知识缺口交给维护人员，为每个已解决的问题保留原文依据。",'<button class="btn secondary" type="button" data-register="manual">'+icon("plus")+'登记问题</button>');
+  const labels=[["open","待处理"],["resolved","已解决"],["all","全部"]];
+  const filters=labels.map(([v,l])=>`<a href="${gapLink(v)}" class="chip" ${filter===v?'aria-current="true"':""}>${l}</a>`).join("");
+  $("view").innerHTML=`<div class="queue-layout"><section class="panel"><div class="queue-tools"><div class="chips">${filters}</div><button type="button" class="action-link" data-export-gaps="${filter}" ${list.length?"":"disabled"}>导出清单</button></div><div class="queue-list">${list.map(g=>gapRow(g,gapLink(filter,g.id),g===lastGap)).join("")||'<p class="feedback">当前有 0 个问题。</p>'}</div></section>${gapPanel(lastGap)}</div>`;
+  if(lastGap?.status==="open")drawOptions(lastGap,"");
 }
-function highlighted(section, answer) {
-  const text = section.text;
-  const fragments = [section.snippet, ...(answer || "").split(/(?<=[。！？])|\n/u)]
-    .filter(value => value && value.trim() && value !== text && text.includes(value.trim()))
-    .map(value => value.trim());
-  const spans = fragments.map(fragment => [text.indexOf(fragment), text.indexOf(fragment)+fragment.length])
-    .sort((a,b) => a[0]-b[0] || b[1]-a[1]);
-  if (!spans.length) return '<mark>'+esc(text)+'</mark>';
-  let pos = 0;
-  let html = "";
-  for (const [start,end] of spans) {
-    if (start < pos) continue;
-    html += esc(text.slice(pos,start))+'<mark>'+esc(text.slice(start,end))+'</mark>';
-    pos = end;
-  }
-  return html+esc(text.slice(pos));
-}
-function sourceCard(section, index, answer) {
-  return '<details class="source-box" id="evidence-'+index+'"'+(index === 0 ? " open" : "")+'><summary><span>'+
-    esc(section.title)+'<span class="meta">'+esc(documentName(section))+' · '+esc(lineRange(section))+'</span></span></summary>'+
-    '<div class="source-body" tabindex="-1"><blockquote>'+highlighted(section,answer)+'</blockquote><div class="source-links">'+
-    '<a href="'+esc(readLink(section.project,section.id))+'">在手册中定位 →</a>'+githubLink(section.url,"GitHub 原文")+'</div></div></details>';
-}
-function otherMatches(sections) {
-  if (!sections.length) return "";
-  return '<details class="more"><summary>查看其他匹配段落（'+sections.length+'）</summary><ul class="result-list">'+
-    sections.map(s => '<li><a href="'+esc(readLink(s.project,s.id))+'">'+esc(s.title)+'</a><span class="meta">'+esc(projects[s.project])+' · '+esc(lineRange(s))+'</span></li>').join("")+'</ul></details>';
-}
-function drawAnswer(question, result, project) {
-  const answered = result.status === "answered";
-  const citations = result.citations || [];
-  const ids = new Set(citations.map(s => s.id));
-  const matches = (result.results || []).filter(s => !ids.has(s.id));
-  const links = citations.map((s,index) => '<button type="button" class="cite" data-cite="'+index+'" aria-controls="evidence-'+index+'">原文 '+(index+1)+' · '+esc(lineRange(s))+'</button>').join("");
-  const mode = !answered ? "资料未收录" : result.mode === "model" ? "模型整理" : "原文摘录";
-  const relevant = Object.keys(projects).filter(key => key !== "all" && (project === "all" || project === key));
-  const evidence = answered ? '<h3 class="block-label">引用依据</h3>'+citations.map((s,i) => sourceCard(s,i,result.answer)).join("") :
-    '<h3 class="block-label">查询范围</h3><ul class="result-list">'+relevant.map(p => '<li><a href="'+readLink(p)+'">'+projects[p]+'手册 →</a></li>').join("")+'</ul>';
-  $("ask-output").innerHTML = '<div class="answer-head"><h2 id="answer-title" tabindex="-1">'+esc(question)+'</h2><a href="#ask" class="text-action">新问题</a></div>'+
-    '<div class="answer-grid"><div><div class="mode">'+mode+'</div><p class="answer-text">'+esc(result.answer)+'</p>'+
-    (answered && links ? '<div class="citation-links" aria-label="答案出处">'+links+'</div>' : '')+
-    (result.modeNote ? '<p class="meta mode-note">'+esc(result.modeNote)+'</p>' : '')+'</div>'+
-    '<aside class="evidence" aria-label="'+(answered ? '引用依据' : '查询范围')+'">'+evidence+'</aside></div>'+otherMatches(matches);
-  if (focusResult) {
-    focusResult = false;
-    const heading = $("answer-title");
-    heading.focus({preventScroll:true});
-    if (heading.getBoundingClientRect().top > innerHeight * .6 || heading.getBoundingClientRect().top < 0) {
-      heading.scrollIntoView({block:"start"});
-    }
-  }
-}
-async function ask(question, project, current) {
-  const key = project+"\n"+question;
-  if (lastAnswer?.key === key) {
-    drawAnswer(question, lastAnswer.result, project);
-    return;
-  }
-  askRequest = new AbortController();
-  $("ask-output").innerHTML = feedback("正在查阅"+projects[project]+"…");
-  $("ask-output").setAttribute("aria-busy","true");
-  try {
-    const result = await api("/api/ask", {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({question, project}), signal:askRequest.signal});
-    if (current !== revision) return;
-    lastAnswer = {key, result, hash:location.hash};
-    drawAnswer(question,result,project);
-  } catch (error) {
-    if (current === revision && error.name !== "AbortError") {
-      $("ask-output").innerHTML = feedback("未能完成查询。"+error.message,true);
-    }
-  } finally {
-    if (current === revision) $("ask-output").removeAttribute("aria-busy");
-  }
-}
-function sectionArticle(section, selected) {
-  const linked = lastAnswer?.result.citations.find(s => s.id === section.id);
-  const content = selected && linked ? highlighted(linked,lastAnswer.result.answer) : esc(section.text);
-  const back = selected && lastAnswer?.hash ? '<a href="'+esc(lastAnswer.hash)+'">← 返回上次提问</a>' : "";
-  return '<article class="section-item'+(selected ? " is-linked" : "")+'" aria-label="'+esc(section.title)+'，'+esc(lineRange(section))+'"'+(selected ? ' id="linked-section" tabindex="-1"' : '')+'>'+
-    '<a class="meta" href="'+esc(readLink(section.project,section.id))+'" aria-label="段落链接，'+esc(lineRange(section))+'">'+esc(lineRange(section))+'</a>'+
-    '<p>'+content+'</p><div class="source-links">'+back+
-    '<button type="button" class="copy" data-copy="'+esc(readLink(section.project,section.id))+'">复制链接</button>'+
-    githubLink(section.url,"GitHub 原文")+'</div></article>';
-}
-async function drawReader(project, sectionId, current) {
-  $("reader").innerHTML = feedback("正在读取手册…");
-  $("read-caption").textContent = "";
-  try {
-    const {documents,sections} = await getLibrary();
-    if (current !== revision) return;
-    const doc = documents.find(item => item.id === project) || documents[0];
-    if (!doc) { $("reader").innerHTML = feedback("尚未收录文档。"); return; }
-    const rows = sections.filter(s => s.project === doc.id);
-    const chapters = new Map();
-    for (const row of rows) {
-      if (!chapters.has(row.title)) chapters.set(row.title,[]);
-      chapters.get(row.title).push(row);
-    }
-    const valid = !sectionId || rows.some(s => s.id === sectionId);
-    $("read-caption").textContent = "已收录 "+documents.length+" 份固定版本手册，段落链接可直接保存。";
-    const back = lastAnswer?.hash ? '<a href="'+esc(lastAnswer.hash)+'" class="back-answer">← 返回上次提问</a>' : "";
-    const toc = '<details class="toc"><summary>本册章节</summary>'+[...chapters.entries()].map(([heading,items]) =>
-      '<a href="'+esc(readLink(doc.id,items[0].id))+'">'+esc(heading)+'</a>').join("")+'</details>';
-    const chaptersHtml = [...chapters.entries()].map(([heading,items]) => '<section class="manual-chapter"><h3>'+esc(heading)+'</h3>'+
-      items.map(s => sectionArticle(s,s.id === sectionId)).join("")+'</section>').join("");
-    $("reader").innerHTML = '<div class="lib-layout"><nav class="lib-menu" aria-label="手册导航">'+documents.map(d => volume(d,d === doc)).join("")+toc+back+'</nav>'+
-      '<div class="manual"><div class="bar"><h2>'+esc(doc.title)+'</h2>'+githubLink(doc.url,"完整手册")+'</div>'+
-      '<p class="doc-version">'+esc(doc.version)+' · '+esc(String(doc.commit || "").slice(0,7))+' · '+chapters.size+' 章</p>'+
-      (!valid ? feedback("这条段落链接未收录在当前版本。") : '')+
-      chaptersHtml+'</div></div>';
-    const target = $("linked-section");
-    if (target) { target.focus({preventScroll:true}); target.scrollIntoView({block:"start"}); }
-  } catch (error) {
-    if (current === revision) $("reader").innerHTML = feedback("手册载入失败。"+error.message,true);
-  }
-}
+
+
 function failed(test) {
   if (test.answerable) return !test.hybridHit || test.citationSupport === false || test.evidenceHit === false ||
     !["pending","complete"].includes(test.answerQuality) || test.status === "insufficient";
@@ -270,94 +274,183 @@ function drawReport(data, filter) {
     $("evaluation").querySelector(".chip[aria-pressed=true]")?.focus({preventScroll:true});
   }
 }
-async function evaluation(filter,current) {
-  $("evaluation").innerHTML = feedback("正在读取评测结果…");
-  try {
-    if (!report) report = await api("/api/evaluation");
-    if (current === revision) drawReport(report,filter);
-  } catch (error) {
-    if (current === revision) $("evaluation").innerHTML = feedback("评测记录载入失败。"+error.message,true);
-  }
+
+
+function go(hash){if(location.hash===hash)navigate();else location.hash=hash;}
+function currentRoute(){
+  const raw=location.hash.slice(1),cut=raw.indexOf("?");
+  const path=cut<0?raw:raw.slice(0,cut),params=new URLSearchParams(cut<0?"":raw.slice(cut+1));
+  let parts;try{parts=path.split("/").map(decodeURIComponent);}catch{parts=[];}
+  const view=Object.hasOwn(titles,parts[0])?parts[0]:"ask";return {view,parts,params};
 }
-function navigate() {
-  const current = ++revision;
-  askRequest?.abort();
-  $("ask-output").removeAttribute("aria-busy");
-  const [path,search = ""] = location.hash.slice(1).split("?");
-  let segments;
-  try { segments = path.split("/").map(decodeURIComponent); } catch { segments = []; }
-  const view = ["ask","read","evaluation"].includes(segments[0]) ? segments[0] : "ask";
-  if (view !== previousView) window.scrollTo(0,0);
-  previousView = view;
-  if (view !== "ask") focusResult = false;
-  document.querySelectorAll("[data-nav]").forEach(link => {
-    const active = link.dataset.nav === view;
-    if (active) link.setAttribute("aria-current","page"); else link.removeAttribute("aria-current");
-    $(link.dataset.nav+"-page").hidden = !active;
-  });
-  document.title = {ask:"手册问答",read:"手册目录",evaluation:"检索评测"}[view]+" · 手册检索室";
-  if (view === "read") { drawReader(segments[1],segments[2],current); return; }
-  if (view === "evaluation") { evaluation(segments[1] || "all",current); return; }
-  const params = new URLSearchParams(search);
-  const question = (params.get("q") || "").trim();
-  const scope = params.get("project");
-  const project = Object.hasOwn(projects,scope) ? scope : "all";
-  setQuestion(question,project);
-  if (question) ask(question,project,current); else showSamples();
+async function navigate(){
+  const n=++revision;activeAsk?.abort();
+  const next=currentRoute(), was=context;context=next;
+  const {view,parts,params}=next, nav=view==="publish"?"read":view;
+  document.querySelectorAll("[data-nav]").forEach(a=>{if(a.dataset.nav===nav)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
+  $("crumb").textContent=titles[view];document.title=titles[view]+" · 手册检索室";
+  if(was.view!==view || was.parts[1]!==parts[1])window.scrollTo(0,0);
+  if($("gap-dialog").open)$("gap-dialog").close();
+  $("view").setAttribute("aria-busy","true");
+  try{
+    const [lib,queueData]=await Promise.all([api("/api/documents"),api("/api/gaps?status=all")]);
+    if(n!==revision)return;
+    documents=lib.documents;sections=lib.sections;gaps=queueData.gaps;setRail();
+    if(view==="ask")await drawDesk(params,n);
+    else if(view==="read"){if(parts[1])await reader(parts[1],parts[2],params,n);else catalog();}
+    else if(view==="publish")await publisher(parts[1],params,n);
+    else if(view==="gaps")queue(parts[1]||"open",parts[2]);
+    else {
+      header("检索评测","两份内置手册的固定版本服务端评测，逐题核验检索与回答。");
+      if(!report)report=await api("/api/evaluation");
+      if(n===revision){$("view").innerHTML='<section id="evaluation"></section>';drawReport(report,parts[1]||"all");}
+    }
+  }catch(error){
+    if(n===revision&&error.name!=="AbortError"){
+      $("view").innerHTML=`<div class="panel"><p class="feedback" role="alert">${esc(error.message)} <button type="button" class="action-link" data-retry>重试</button></p></div>`;
+    }
+  }finally{if(n===revision)$("view").setAttribute("aria-busy","false");}
 }
-$("ask-form").addEventListener("submit", event => {
-  event.preventDefault();
-  submitQuestion($("question").value, selectedScope());
+function openGap(reason){
+  gapReason=reason==="insufficient"?"insufficient":"feedback";
+  const fromAnswer=context.view==="ask" && lastAnswer?.hash===location.hash;
+  $("gap-question").value=fromAnswer?lastAnswer.question:"";
+  $("gap-scope").innerHTML=picker("gap-scope",fromAnswer?lastAnswer.project:"all",scopes(),"涉及手册");
+  $("gap-error").hidden=true;$("gap-dialog").showModal();$("gap-question").focus();
+}
+async function saveGap(form){
+  const question=$("gap-question").value.trim();
+  if(!question){$("gap-question").focus();return;}
+  const save=form.querySelector("[type=submit]");save.disabled=true;$("gap-error").hidden=true;
+  try{
+    const data=await post("/api/gaps",{question,project:getPick("gap-scope"),reason:gapReason});
+    $("gap-dialog").close();notify(data.created?"问题已登记":"已定位到同一项待补问题");
+    go(gapLink(data.gap.status,data.gap.id));
+  }catch(e){showError($("gap-error"),e.message);}
+  finally{save.disabled=false;}
+}
+function revisionCheck(form){
+  if(!form.reportValidity())return false;
+  if(!$("doc-title").value.trim()||!$("doc-content").value.trim()){
+    showError($("publish-error"),"请填写手册名称和正文。");return false;
+  }
+  if(new TextEncoder().encode($("doc-content").value).length>256*1024){
+    showError($("publish-error"),"正文超过 256 KiB，请按主题拆分。");return false;
+  }
+  return true;
+}
+async function saveDocument(form){
+  const err=$("publish-error");err.hidden=true;
+  if(!revisionCheck(form))return;
+  const project=form.dataset.project,save=form.querySelector("[type=submit]");
+  const payload={title:$("doc-title").value.trim(),content:$("doc-content").value,sourceUrl:$("doc-url").value.trim()};
+  if(project){payload.project=project;payload.expectedRevision=Number(form.dataset.revision);}
+  save.disabled=true;
+  try{
+    const result=await post("/api/documents",payload);lastAnswer=null;
+    notify(result.created?"手册已发布":"已打开相同内容的现行版本");
+    if(returnGap){const jump=returnGap;returnGap="";go(jump);}
+    else go(readLink(result.document.id));
+  }catch(e){if(err.isConnected)showError(err,e.message);}
+  finally{save.disabled=false;}
+}
+async function readFile(input){
+  const file=input.files[0],err=$("publish-error");if(!file)return;
+  try{
+    if(!/\.(md|markdown|txt)$/i.test(file.name)||file.size>256*1024)throw new Error("请选择 256 KiB 以内的 Markdown 或 TXT 文件。");
+    const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    if(!text.trim())throw new Error("文件中没有正文。");
+    if(!input.isConnected)return;
+    $("doc-content").value=text;
+    if(!$("doc-title").value.trim())$("doc-title").value=file.name.replace(/\.[^.]+$/,"").slice(0,96);
+    $("file-label").textContent=file.name;err.hidden=true;
+  }catch(e){if(err.isConnected)showError(err,e instanceof TypeError?"文件需要使用 UTF-8 编码。":e.message);}
+  input.value="";
+}
+async function resolveGap(form){
+  const choice=form.querySelector('input[name=evidence]:checked');if(!choice)return;
+  const save=form.querySelector("[type=submit]");save.disabled=true;const err=$("resolve-error");err.hidden=true;
+  try{
+    const data=await post("/api/gaps/"+pathPart(form.dataset.gap)+"/resolve",{sectionId:choice.value,note:$("resolution-note").value.trim()});
+    lastAnswer=null;returnGap="";notify("已结案并保存引用依据");go(gapLink("resolved",data.gap.id));
+  }catch(e){if(err.isConnected)showError(err,e.message);}
+  finally{save.disabled=false;}
+}
+function copyFallback(host,text){
+  const field=document.createElement("textarea");field.className="copy-url";field.readOnly=true;field.setAttribute("aria-label","可手动复制的文本");
+  field.value=text;host.append(field);field.focus();field.select();
+}
+async function copyLink(el){
+  const url=new URL(el.dataset.copyLink,location.href).href;
+  try{await navigator.clipboard.writeText(url);notify("已复制段落链接");}
+  catch{copyFallback(el.closest(".section-item"),url);}
+}
+async function copyAnswer(){
+  if(!lastAnswer)return;
+  const result=await window.supportActions.copyAnswer({question:lastAnswer.question,result:lastAnswer.result,url:location.href});
+  if(result.copied)notify("已复制答复与出处");else{const host=$("reply-copy");host.replaceChildren();copyFallback(host,result.text);}
+}
+function chooseOption(control){
+  const menu=control.closest(".picker"),key=menu.dataset.picker,val=control.dataset.pick;
+  if(key==="version"){go(readLink(context.parts[1],"",val));return;}
+  menu.querySelectorAll("[data-pick]").forEach(b=>b.setAttribute("aria-pressed",String(control===b)));
+  menu.dataset.value=val;const summary=menu.querySelector("summary");summary.querySelector("span").textContent=control.textContent;
+  summary.setAttribute("aria-label",(key==="scope"?"查询范围":"涉及手册")+"，"+control.textContent);menu.open=false;summary.focus();
+}
+function closePickers(except){
+  document.querySelectorAll(".picker[open]").forEach(menu=>{if(!menu.contains(except))menu.open=false;});
+}
+document.addEventListener("submit",e=>{
+  const f=e.target;
+  if(!["ask-form","gap-form","publish-form","resolve-form"].includes(f.id))return;
+  e.preventDefault();
+  if(f.id==="ask-form"){
+    const q=$("question").value.trim();if(!q){$("question").focus();return;}lastAnswer=null;go(askLink(q,getPick("scope")));
+  }else if(f.id==="gap-form")saveGap(f);
+  else if(f.id==="publish-form")saveDocument(f);
+  else resolveGap(f);
 });
-$("question").addEventListener("input", () => $("question").setCustomValidity(""));
-$("question").addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
-    event.preventDefault();
-    $("ask-form").requestSubmit();
+document.addEventListener("input",e=>{
+  if(e.target.id==="library-filter")$("catalog-rows").innerHTML=catalogRows(e.target.value);
+  if(e.target.id==="evidence-search"){
+    const keep=$("resolve-form").querySelector('input[name=evidence]:checked')?.value;
+    drawOptions(lastGap,e.target.value,keep);
   }
 });
-document.addEventListener("click", event => {
-  const target = event.target.closest("button, a");
-  if (!target) return;
-  if (target.matches(".skip")) { event.preventDefault(); $("main").focus(); return; }
-  if (target.hasAttribute("data-sample")) {
-    const [project,question] = samples[Number(target.dataset.sample)];
-    setQuestion(question,project); submitQuestion(question,project); return;
-  }
-  if (target.hasAttribute("data-cite")) {
-    const details = $(target.getAttribute("aria-controls"));
-    details.open = true;
-    const excerpt = details.querySelector(".source-body");
-    excerpt.focus({preventScroll:true}); excerpt.scrollIntoView({block:"nearest"}); return;
-  }
-  if (target.hasAttribute("data-copy")) {
-    const url = new URL(target.dataset.copy,location.href).href;
-    const showCopyField = () => {
-      let field = target.closest(".section-item").querySelector(".copy-url");
-      if (!field) {
-        field = document.createElement("input"); field.type = "url"; field.readOnly = true;
-        field.className = "copy-url"; field.setAttribute("aria-label","段落链接，可复制");
-        target.closest(".section-item").append(field);
-      }
-      field.value = url; field.focus(); field.select();
-    };
-    if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { target.textContent = "已复制"; }).catch(showCopyField);
-    else showCopyField();
-    return;
-  }
-  if (target.hasAttribute("data-eval")) {
-    const filter = target.dataset.eval;
-    if (target.getAttribute("aria-pressed") === "true") return;
-    focusFilter = true;
-    location.hash = filter === "all" ? "#evaluation" : "#evaluation/"+filter;
-    return;
-  }
-  if (target.matches('a[href^="#ask?"]')) focusResult = true;
-  if (target.hasAttribute("data-retry")) {
-    if (target.closest("#shelf")) updateShelf();
-    else { lastAnswer = null; navigate(); }
+document.addEventListener("change",e=>{
+  const el=e.target;
+  if(el.id==="doc-file")readFile(el);
+  if(el.name==="evidence"){
+    const section=sections.find(s=>s.id===el.value);if(!section)return;
+    $("selected-evidence").innerHTML="<blockquote>"+esc(section.text)+"</blockquote>";
+    $("resolve-form").querySelector("[type=submit]").disabled=false;
   }
 });
+document.addEventListener("click",e=>{
+  closePickers(e.target);
+  const el=e.target.closest("button,a");if(!el)return;
+  if(el.matches(".skip")){e.preventDefault();$("main").focus();return;}
+  if(el.hasAttribute("data-pick"))chooseOption(el);
+  if(el.hasAttribute("data-example"))go(el.dataset.example);
+  if(el.hasAttribute("data-register"))openGap(el.dataset.register);
+  if(el.hasAttribute("data-dismiss"))$("gap-dialog").close();
+  if(el.hasAttribute("data-fill-example"))exampleContent(context.parts[1]);
+  if(el.hasAttribute("data-copy-link"))copyLink(el);
+  if(el.hasAttribute("data-copy-answer"))copyAnswer().catch(()=>notify("复制失败，请重试。"));
+  if(el.hasAttribute("data-export-gaps")){const f=el.dataset.exportGaps;window.supportActions.exportGaps(gaps.filter(g=>f==="all"||g.status===f).map(g=>({...g,projectTitle:docName(g.project)})));}
+  if(el.hasAttribute("data-eval")){focusFilter=true;go(el.dataset.eval==="all"?"#evaluation":"#evaluation/"+el.dataset.eval);}
+  if(el.hasAttribute("data-retry")){lastAnswer=null;navigate();}
+  if(el.matches('a[href^="#publish"]'))returnGap=context.view==="gaps"&&lastGap?.status==="open"?gapLink("open",lastGap.id):"";
+});
+document.addEventListener("keydown",e=>{
+  const menu=e.target.closest(".picker");
+  if(menu && e.key==="Escape" && menu.open){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector("summary").focus();return;}
+  if(menu && ["ArrowDown","ArrowUp","Home","End"].includes(e.key)){
+    e.preventDefault();menu.open=true;const buttons=[...menu.querySelectorAll("[data-pick]")],i=buttons.indexOf(document.activeElement);
+    const n=e.key==="Home"?0:e.key==="End"?buttons.length-1:e.key==="ArrowDown"?Math.min(buttons.length-1,i+1):Math.max(0,i-1);
+    buttons[n]?.focus();return;
+  }
+});
+document.addEventListener("focusin",e=>closePickers(e.target));
 window.addEventListener("hashchange",navigate);
-updateShelf();
 navigate();

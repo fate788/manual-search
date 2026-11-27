@@ -1,5 +1,7 @@
 import json
 import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
@@ -7,13 +9,16 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from model_answer import LocalModel
+from knowledge_store import KnowledgeStore
 from server import ManualHandler
 
 
 class ApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.workspace = TemporaryDirectory()
         cls.service = ThreadingHTTPServer(("127.0.0.1", 0), ManualHandler)
+        cls.service.store = KnowledgeStore(Path(cls.workspace.name)/"knowledge.sqlite3")
         cls.service.model = None
         cls.url = f"http://127.0.0.1:{cls.service.server_port}"
         cls.thread = threading.Thread(target=cls.service.serve_forever, daemon=True)
@@ -24,6 +29,7 @@ class ApiTest(unittest.TestCase):
         cls.service.shutdown()
         cls.service.server_close()
         cls.thread.join()
+        cls.workspace.cleanup()
 
     def ask(self, data):
         request = Request(self.url+"/api/ask", json.dumps(data).encode(),

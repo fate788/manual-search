@@ -11,3 +11,4 @@ jobs:
       - run: python -B -m unittest discover -s tests -v
       - run: python -B evaluation/run.py --check
       - run: node --check static/app.js
+      - run: node --test tests/support-actions.test.cjs

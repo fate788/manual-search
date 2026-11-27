@@ -3,61 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#282a30">
-  <title>手册问答 · 手册检索室</title>
+  <meta name="theme-color" content="#292c31">
+  <title>支持工作台 · 手册检索室</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="workflow-example.js"></script>
+  <script defer src="support-actions.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至正文</a>
-  <header class="mast">
-    <div class="mast-inner frame">
-      <a href="#ask" class="brand"><span class="book-mark" aria-hidden="true"></span>手册检索室</a>
-      <nav aria-label="主导航">
-        <a href="#ask" data-nav="ask">手册问答</a>
-        <a href="#read" data-nav="read">手册目录</a>
-        <a href="#evaluation" data-nav="evaluation">检索评测</a>
-      </nav>
-    </div>
-  </header>
-  <main id="main" class="frame" tabindex="-1">
-    <section id="ask-page" aria-labelledby="ask-title">
-      <div class="intro">
-        <div class="desk">
-          <h1 id="ask-title">查阅产品手册</h1>
-          <form id="ask-form">
-            <label class="sr-only" for="question">你的问题</label>
-            <div class="composer">
-              <textarea id="question" name="question" rows="2" maxlength="500" placeholder="输入问题，例如：候补的号能为我保留多久？" required></textarea>
-              <div class="compose-actions">
-                <fieldset class="scopes"><legend class="sr-only">查询范围</legend>
-                  <label><input type="radio" name="project" value="all" checked><span>全部手册</span></label>
-                  <label><input type="radio" name="project" value="clinic"><span>门诊</span></label>
-                  <label><input type="radio" name="project" value="ledger"><span>双账</span></label>
-                </fieldset>
-                <button type="submit" class="ask-button">提问 <i class="arrow" aria-hidden="true"></i></button>
-              </div>
-            </div>
-          </form>
-        </div>
-        <aside class="collection" aria-labelledby="collection-title">
-          <div class="small-heading"><h2 id="collection-title">馆藏手册</h2><a href="#read" class="quiet-link">查看目录 <span aria-hidden="true">→</span></a></div>
-          <div id="shelf" class="shelf"><p class="subtle">正在读取目录…</p></div>
-        </aside>
-      </div>
-      <div id="ask-output" aria-live="polite"></div>
-    </section>
-    <section id="read-page" hidden aria-labelledby="read-title">
-      <div class="section-hero"><h1 id="read-title">手册目录</h1><p id="read-caption" class="subtle"></p></div>
-      <div id="reader"></div>
-    </section>
-    <section id="evaluation-page" hidden aria-labelledby="eval-title">
-      <div class="section-hero"><h1 id="eval-title">检索评测</h1><p class="subtle">用同一组问题，对照两种检索方法找到的原文。</p></div>
-      <div id="evaluation"></div>
-    </section>
-    <noscript>请启用 JavaScript 以使用手册检索和原文定位。</noscript>
-  </main>
-  <footer class="footer"><div class="frame"><span>手册检索室</span><a href="https://github.com/fate788/manual-search" target="_blank" rel="noopener">项目源码 ↗</a></div></footer>
+  <aside class="rail">
+    <a class="brand" href="#ask"><span class="brand-icon" data-icon="library"></span><b>手册检索室</b></a>
+    <nav aria-label="工作区导航">
+      <a href="#ask" data-nav="ask"><i data-icon="desk"></i><span>支持工作台</span></a>
+      <a href="#read" data-nav="read"><i data-icon="books"></i><span>手册库</span></a>
+      <a href="#gaps" data-nav="gaps"><i data-icon="inbox"></i><span>待补问题</span><small id="rail-count" hidden></small></a>
+      <a class="eval-nav" href="#evaluation" data-nav="evaluation"><i data-icon="chart"></i><span>检索评测</span></a>
+    </nav>
+    <div class="rail-foot"><a href="https://github.com/fate788/manual-search" target="_blank" rel="noopener"><i data-icon="code"></i>项目源码<span aria-hidden="true">↗</span></a></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="trail"><i data-icon="library"></i><span>团队知识库</span><i class="slash">/</i><b id="crumb">支持工作台</b></div>
+      <span id="workspace-mode" class="workspace-mode"></span>
+    </header>
+    <main id="main" tabindex="-1"><div class="content">
+      <header class="page-title"><div><h1 id="page-heading">支持工作台</h1><p id="page-caption"></p></div><div class="page-actions" id="page-actions"></div></header>
+      <div id="view" aria-busy="true"><p class="feedback">正在打开工作区…</p></div>
+      <noscript>请启用 JavaScript 以查阅手册与处理问题。</noscript>
+    </div></main>
+  </div>
+  <dialog id="gap-dialog" aria-labelledby="gap-dialog-title"><form id="gap-form">
+    <div class="dialog-head"><h2 id="gap-dialog-title">登记待补问题</h2><button type="button" class="icon-button" data-dismiss aria-label="关闭">×</button></div>
+    <label class="field">需要查证的问题<textarea id="gap-question" required maxlength="500" rows="3"></textarea></label>
+    <div class="field"><span>涉及手册</span><div id="gap-scope"></div></div>
+    <p id="gap-error" class="form-error" role="alert" hidden></p>
+    <div class="form-end"><button type="button" class="btn secondary" data-dismiss>取消</button><button class="btn primary" type="submit">登记问题</button></div>
+  </form></dialog>
+  <div id="notice" class="notice" role="status" hidden></div>
 </body>
 </html>
