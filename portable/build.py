@@ -71,7 +71,8 @@ def build(output):
         return "<style>\n" + inline_assets(file_text(attr(match.group(), "href"))) + "\n</style>"
 
     markup = (STATIC/"index.html").read_text("utf-8")
-    markup = re.sub(r"<script\b[^>]*>.*?</script\s*>", collect_script, markup, flags=re.I|re.S)
+    markup = re.sub(r"[ \t]*<script\b[^>]*>.*?</script\s*>", collect_script, markup,
+                    flags=re.I|re.S)
     markup = re.sub(r"<link\b[^>]*>", stylesheet, markup, flags=re.I|re.S)
     markup = inline_assets(markup)
     policy = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">"""
