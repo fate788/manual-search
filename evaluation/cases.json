@@ -1,0 +1,39 @@
+{
+  "scope": "两份固定提交的 README。答案只按给定的资料范围判断。仅按题意所需的事实标注，避免把缺少依据的现实规则当作知识。",
+  "versions": {
+    "clinic": "bf00adf19b6588e4800e48f25bd487980f0a0119",
+    "ledger": "97649044221e9a7bde0100948efba7b617b995b3"
+  },
+  "cases": [
+    {"id":"Q01","type":"直接查询","project":"clinic","question":"用 P105 登记了第二天的班次，随后在哪里核对预约状态和办理记录？","expected":"在预约查询中输入 P105。","groups":[["clinic:21"]]},
+    {"id":"Q02","type":"换一种问法","project":"all","question":"我跟着门诊示例走，R001 退掉之后，如果第一位一直没确认，接下来轮到哪个编号？","expected":"首位是 P003，10 分钟到期后轮到 P004。","groups":[["clinic:22"]]},
+    {"id":"Q03","type":"直接查询","project":"all","question":"停诊演练里，R001、R002 应该一起转到哪个班次，怎么追查原去向？","expected":"转入同科 10:00 的 S02，事件记录有每笔改约的起点与去向。","groups":[["clinic:23"]]},
+    {"id":"Q04","type":"换一种问法","project":"clinic","question":"不碰鼠标，如何展开一个选择框、上下挑选，再把它收起来？","expected":"Tab 聚焦、Enter 展开、上下方向键浏览、Esc 收起。","groups":[["clinic:25"]]},
+    {"id":"Q05","type":"换一种问法","project":"clinic","question":"队列排到了会往手机发通知吗，还是要在演示页面里看？","expected":"事件和留位提醒显示在工作台内，没有接入短信。","groups":[["clinic:27"]]},
+    {"id":"Q06","type":"直接查询","project":"all","question":"门诊演练里的初始时钟是什么日期、哪个时区？刷新后还能接着演吗？","expected":"北京时间 2026 年 12 月 7 日 08:40，刷新可以继续演练。","groups":[["clinic:27"]]},
+    {"id":"Q07","type":"换一种问法","project":"clinic","question":"留号但尚未确认的预约，会先占用一个名额吗？","expected":"已确认和已留位都会占用容量。","groups":[["clinic:31"]]},
+    {"id":"Q08","type":"多条件","project":"all","question":"门诊程序需要哪个 Python 版本？能通过什么参数把数据库放到自选位置？","expected":"Python 3.10 或更新版本，用 --db 指定 SQLite 文件。","groups":[["clinic:11"],["clinic:17"]]},
+    {"id":"Q09","type":"直接查询","project":"clinic","question":"12 个登记请求同时抢最后一个名额，测试结果各有多少已约、多少候补？","expected":"1 条已预约、11 条候补。","groups":[["clinic:36"]]},
+    {"id":"Q10","type":"换一种问法","project":"clinic","question":"一次搬两条预约，第二条撞了时间，已经搬好的第一条和它的事件会留下吗？","expected":"前一条预约及对应事件一起回滚。","groups":[["clinic:36"]]},
+    {"id":"Q11","type":"直接查询","project":"all","question":"预约窗口演示的医院场景配图断网还能显示吗，图片来源是什么？","expected":"为项目生成的 AI 配图，随页面提供，可离线显示。","groups":[["clinic:7"]]},
+    {"id":"Q12","type":"直接查询","project":"ledger","question":"样例账单左右两份输入文件，在仓库哪个目录、分别叫什么？","expected":"samples/left.csv 与 samples/right.csv。","groups":[["ledger:15"]]},
+    {"id":"Q13","type":"直接查询","project":"all","question":"000127 这笔示例在 CSV 第几行，两边的金额各是多少？","expected":"两边均在第 4 行，分别为 128.00 元和 118.00 元。","groups":[["ledger:16"]]},
+    {"id":"Q14","type":"多条件","project":"ledger","question":"从表格软件打开订单号会丢开头的零，用哪种列类型才能保住？允许的收支类型有哪些？","expected":"将业务单号列指定为文本。允许收款、退款。","groups":[["ledger:23"]]},
+    {"id":"Q15","type":"换一种问法","project":"ledger","question":"同一笔业务既收过款又退过款，核账时会把这两笔合成一个数吗？","expected":"按业务单号与类型核对，收款、退款分开比较。","groups":[["ledger:25"]]},
+    {"id":"Q16","type":"换一种问法","project":"ledger","question":"待复核列表的数量可以直接作为亏损金额或者订单数量报给主管吗？","expected":"不可以。它包括待核查业务键和无效记录。","groups":[["ledger:25"]]},
+    {"id":"Q17","type":"多条件","project":"all","question":"如果两个人在两个页面改同一份复核，晚提交的一方怎么办？此前的署名和原因还查得到吗？","expected":"较晚保存的一方可对照最新结论再决定是否提交。更正会追加版本，保留先前的人、原因和结论。","groups":[["ledger:18"],["ledger:32"]]},
+    {"id":"Q18","type":"直接查询","project":"ledger","question":"对账的健康接口会给故障响应工作台哪些指标？","expected":"服务状态、排队数、运行数与最早未完成任务的等待秒数。","groups":[["ledger:33"]]},
+    {"id":"Q19","type":"多条件","project":"ledger","question":"处理账单中途重启会怎样？处理完，原始文件内容还保存在任务里吗？","expected":"重启后重新处理中断任务。完成后保留结果与文件名，清除任务里的源文件内容。","groups":[["ledger:34"]]},
+    {"id":"Q20","type":"直接查询","project":"all","question":"合账导出的报告是哪种编码？对可能触发电子表格公式的文本如何处理？","expected":"UTF-8 BOM 的完整 CSV，可能触发表格公式的文本会转义。","groups":[["ledger:31"]]},
+    {"id":"Q21","type":"换一种问法","project":"ledger","question":"同样的两份 CSV 再上传一次，旧批次的复核记录会丢吗？","expected":"保留原批次和复核历史。","groups":[["ledger:32","ledger:19"]]},
+    {"id":"Q22","type":"多条件","project":"ledger","question":"想在第二个端口同时开一份合账，除了改端口，还要给它指定什么？","expected":"另一个实例需指定独立数据库，例如 --db data/review-2.sqlite3。","groups":[["ledger:11"]]},
+    {"id":"Q23","type":"无依据","project":"clinic","question":"门诊每次挂号的收费金额是多少？","expected":"手册不含现实挂号收费标准。","groups":[]},
+    {"id":"Q24","type":"无依据","project":"clinic","question":"手册规定了每个病人每天最多能挂几次号吗？","expected":"此版本没有给出每人每天的挂号上限。","groups":[]},
+    {"id":"Q25","type":"无依据","project":"all","question":"门诊窗口客服电话是多少？","expected":"两份 README 均未提供窗口客服电话。","groups":[]},
+    {"id":"Q26","type":"无依据","project":"ledger","question":"渠道账单自动归档几天后会删除？","expected":"手册没有给出按天计算的自动归档或保留期限。","groups":[]},
+    {"id":"Q27","type":"无依据","project":"ledger","question":"第一次启动对账，默认管理员密码是什么？","expected":"手册没有默认管理员账号密码。","groups":[]},
+    {"id":"Q28","type":"范围不符","project":"clinic","question":"只用门诊手册，确认对账样例里系统订单 CSV 一共有几行。","expected":"所选门诊资料不包含对账样例行数。","groups":[]},
+    {"id":"Q29","type":"范围不符","project":"ledger","question":"只查双账手册，门诊 S01 停诊后要改到哪个班次？","expected":"所选双账资料不包含门诊改约例子。","groups":[]},
+    {"id":"Q30","type":"无依据","project":"all","question":"双账复核历史在云端每天几点做异地备份？","expected":"手册未给出云端异地备份安排。","groups":[]}
+  ]
+}

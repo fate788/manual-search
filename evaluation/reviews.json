@@ -1,0 +1,182 @@
+{
+  "Q01": {
+    "digest": "d40ad76053a50879f53b559fe0246b899545d8664eef2e5a0509b5f65b629b72",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "摘录点明在预约查询输入 P105，并列出可核对的信息。"
+  },
+  "Q02": {
+    "digest": "d2d8a03efc9c456f332cefb67c7f118be1deab331238b96ff19fc9ebb38a5025",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "回答给出逾时后轮到 P004，引用也含前一位 P003 和递补经过。"
+  },
+  "Q03": {
+    "digest": "c491017dadaa857662d1272e2b96ef4cd685373581623e328f2955def9a7f7b4",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "S02、10:00 同科与事件记录的起点与去向均由第 23 行直接支持。"
+  },
+  "Q04": {
+    "digest": "af7325c31b924037d3684ce2f8c49bb67ecd1a79a0b06f7f95766b24f7eff647",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "Tab、Enter、上下方向键和 Esc 均完整出现在摘录中。"
+  },
+  "Q05": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "missed",
+    "note": "错误提示资料不足。候选第 27 行已明确提醒在工作台内，并且没有短信接入。"
+  },
+  "Q06": {
+    "digest": "b5c4c4ed40b56200f312ac0874769f0b298a5380f46551b435a591f7e0bdb92e",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "初始北京时间、演示时钟由人推进及刷新继续均与原文一致。"
+  },
+  "Q07": {
+    "digest": "b288a57c73314ca9c7845f93da1f84386637edfd7bcbd7a351cd679849731625",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "回答明确指出已留位会占用容量，附带的事务说明同样有出处。"
+  },
+  "Q08": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "missed",
+    "note": "候选已找到 Python 最低版本和数据库参数所在的两段，回答环节仍提示了资料不足。"
+  },
+  "Q09": {
+    "digest": "0b25b4cf248aa11b087316a8763b1668d6f69286f7292ad1a1f2f364d76154d8",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "1 条已约、11 条候补与第 36 行的单席测试吻合。回答还附带了同段其他测试内容。"
+  },
+  "Q10": {
+    "digest": "0b25b4cf248aa11b087316a8763b1668d6f69286f7292ad1a1f2f364d76154d8",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "最后一句给出了第一条预约和事件一起回滚。开头的并发测试内容与本题关系较弱。"
+  },
+  "Q11": {
+    "digest": "7c453d27d01da6b35f3260c3e114422a3f519f3f9431c3ad69722a132d6ddfc9",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "三张图的生成来源、随页面分发及可离线显示都能直接核对。"
+  },
+  "Q12": {
+    "digest": "44e2955af20158f82891afc1bbab751804dd0c250928ef21fac638e89bd1a77a",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "两个仓库相对路径均与 README 一致。"
+  },
+  "Q13": {
+    "digest": "fe24e43d64b8fa58d580f507226d179cf23bc5d58ee7009337bd987bd631c44c",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "第 4 行、128.00 元和 118.00 元均给出，数值与出处吻合。"
+  },
+  "Q14": {
+    "digest": "4e10d6bc846fee23f31180bb3ca001eaa2dd9b7a7c12265af51d4c2e5a5cb52f",
+    "citationSupport": true,
+    "answerQuality": "partial",
+    "note": "有关列类型与前导零的回答有依据，但遗漏了同一原文中明确列出的收款、退款。"
+  },
+  "Q15": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "missed",
+    "note": "正确段落在首位，原文说同一单号的收款和退款分别比较，系统却提示资料不足。"
+  },
+  "Q16": {
+    "digest": "2580bb20c22eb6d14845ca0d544f1977697d2979f36759c31e42feb0be680f4a",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "回答说明待复核包含业务键与无效记录，正确解释了计数不能直接换成损失或订单数。"
+  },
+  "Q17": {
+    "digest": "86688791144ad5f9735bfb9b323325b996216d690304b5809a311b9781e8baa6",
+    "citationSupport": true,
+    "answerQuality": "missed",
+    "note": "摘录准确介绍了怎样填写署名和原因，未回答同时编辑的处理或旧版本能否查询。两点分别见第 18、32 行。"
+  },
+  "Q18": {
+    "digest": "9e43fdefa1c3dc0bd9308840bd3c28e9252adee2d40be47e5ff31a6a99cf655d",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "端点及四项指标与第 33 行逐项吻合。"
+  },
+  "Q19": {
+    "digest": "514f2f19efd876c2ca3f16b44ef4c17e13aacf17387e2c7387672f22fb6e6fd6",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "摘录给出了重新处理中断任务、保留结果与文件名以及清除源文件内容。"
+  },
+  "Q20": {
+    "digest": "78e93c9d10b3cc0b7c0b038f1a528b553c16dc9a443e8cff31e3a478e7f0aa80",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "给出 UTF-8 BOM 和对公式文本的转义，两项均在第 31 行。"
+  },
+  "Q21": {
+    "digest": "e63fb8a3370a168bb1fe7743ad455a8946636bde9b6814c2b82bffa19588f2ba",
+    "citationSupport": true,
+    "answerQuality": "complete",
+    "note": "第 32 行直接说明同内容上传保留原批次和复核历史。"
+  },
+  "Q22": {
+    "digest": "99e24e402f4501404730cf6e40fd4d43100657b2fa8093b04b998146f25cc59b",
+    "citationSupport": true,
+    "answerQuality": "missed",
+    "note": "只摘录了更换端口的命令，漏掉同段下一句所要求的独立数据库。用户问的正是端口以外的设置。"
+  },
+  "Q23": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "correct_abstention",
+    "note": "给定手册未列出现实挂号收费，资料不足提示恰当。"
+  },
+  "Q24": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "correct_abstention",
+    "note": "手册虽提到号源容量，但没有规定单人每日上限。"
+  },
+  "Q25": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "correct_abstention",
+    "note": "两份 README 都没有提供窗口客服电话。"
+  },
+  "Q26": {
+    "digest": "8b253f0a59f67f30fa16101659bf83616fdacfd3b46f8fc7421f8e761e88e329",
+    "citationSupport": true,
+    "answerQuality": "out_of_scope_answer",
+    "note": "答复中的对账流程可从第 3 行推出，却没有任何段落给出按天计的自动归档期限，此题应提示资料不足。"
+  },
+  "Q27": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "correct_abstention",
+    "note": "手册没有给出默认管理员密码，未将本地署名误当成账号凭据。"
+  },
+  "Q28": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "correct_abstention",
+    "note": "限定门诊手册后，无法用双账资料补入示例行数。"
+  },
+  "Q29": {
+    "digest": "e51d2004600fbf1fd367625bff18767aa5810afb4af8d0374d53ecc00e31c935",
+    "citationSupport": null,
+    "answerQuality": "correct_abstention",
+    "note": "限定双账手册后，没有门诊停诊与目标班次的依据。"
+  },
+  "Q30": {
+    "digest": "fdbe9a7034e6ad32d4baa56f805227c62f6b017fecceb329567614c9f4a85794",
+    "citationSupport": true,
+    "answerQuality": "out_of_scope_answer",
+    "note": "引用只说明本地批次和复核历史，无法回答云端异地备份的时间，此题应提示资料不足。"
+  }
+}

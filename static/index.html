@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#282a30">
+  <title>手册问答 · 手册检索室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至正文</a>
+  <header class="mast">
+    <div class="mast-inner frame">
+      <a href="#ask" class="brand"><span class="book-mark" aria-hidden="true"></span>手册检索室</a>
+      <nav aria-label="主导航">
+        <a href="#ask" data-nav="ask">手册问答</a>
+        <a href="#read" data-nav="read">手册目录</a>
+        <a href="#evaluation" data-nav="evaluation">检索评测</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="frame" tabindex="-1">
+    <section id="ask-page" aria-labelledby="ask-title">
+      <div class="intro">
+        <div class="desk">
+          <h1 id="ask-title">查阅产品手册</h1>
+          <form id="ask-form">
+            <label class="sr-only" for="question">你的问题</label>
+            <div class="composer">
+              <textarea id="question" name="question" rows="2" maxlength="500" placeholder="输入问题，例如：候补的号能为我保留多久？" required></textarea>
+              <div class="compose-actions">
+                <fieldset class="scopes"><legend class="sr-only">查询范围</legend>
+                  <label><input type="radio" name="project" value="all" checked><span>全部手册</span></label>
+                  <label><input type="radio" name="project" value="clinic"><span>门诊</span></label>
+                  <label><input type="radio" name="project" value="ledger"><span>双账</span></label>
+                </fieldset>
+                <button type="submit" class="ask-button">提问 <i class="arrow" aria-hidden="true"></i></button>
+              </div>
+            </div>
+          </form>
+        </div>
+        <aside class="collection" aria-labelledby="collection-title">
+          <div class="small-heading"><h2 id="collection-title">馆藏手册</h2><a href="#read" class="quiet-link">查看目录 <span aria-hidden="true">→</span></a></div>
+          <div id="shelf" class="shelf"><p class="subtle">正在读取目录…</p></div>
+        </aside>
+      </div>
+      <div id="ask-output" aria-live="polite"></div>
+    </section>
+    <section id="read-page" hidden aria-labelledby="read-title">
+      <div class="section-hero"><h1 id="read-title">手册目录</h1><p id="read-caption" class="subtle"></p></div>
+      <div id="reader"></div>
+    </section>
+    <section id="evaluation-page" hidden aria-labelledby="eval-title">
+      <div class="section-hero"><h1 id="eval-title">检索评测</h1><p class="subtle">用同一组问题，对照两种检索方法找到的原文。</p></div>
+      <div id="evaluation"></div>
+    </section>
+    <noscript>请启用 JavaScript 以使用手册检索和原文定位。</noscript>
+  </main>
+  <footer class="footer"><div class="frame"><span>手册检索室</span><a href="https://github.com/fate788/manual-search" target="_blank" rel="noopener">项目源码 ↗</a></div></footer>
+</body>
+</html>
