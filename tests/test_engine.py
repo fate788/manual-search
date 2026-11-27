@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 
-from engine import CORPUS, get_documents, get_sections, search
+from engine import CORPUS, TeamPassage, get_documents, get_sections, search
 
 
 class PassageTests(unittest.TestCase):
@@ -46,9 +46,11 @@ class PassageTests(unittest.TestCase):
             self.assertIn(citation["snippet"], response["answer"])
 
     def test_expiry_question_prefers_a_deadline_to_database_internals(self):
-        response = search("号源轮到我，超过留位时间会怎样？")
-        self.assertIn("10 分钟", response["answer"])
-        self.assertEqual(response["citations"][0]["start"], 22)
+        for question in ("号源轮到我，超过留位时间会怎样？", "预约的号源会保留多久？"):
+            with self.subTest(question=question):
+                response = search(question)
+                self.assertIn("10 分钟", response["answer"])
+                self.assertEqual(response["citations"][0]["start"], 22)
 
     def test_available_clinic_source_does_not_imply_business_hours(self):
         for q in ("预约窗口周末几点下班？", "医保可以支付挂号费吗？", "R972 的预约要去几楼？",
@@ -57,6 +59,22 @@ class PassageTests(unittest.TestCase):
                 response = search(q)
                 self.assertEqual(response["status"], "insufficient")
                 self.assertFalse(response["citations"])
+
+    def test_imported_record_policy_accepts_time_written_in_chinese(self):
+        for duration in ("三十天", "30 天", "两个月", ""):
+            with self.subTest(duration=duration):
+                statement = (f"访客登记记录自来访之日起保留{duration}。" if duration else
+                             "访客登记记录由服务台统一保留，负责人可查阅。")
+                section = TeamPassage("team-visitors", "记录留存", 2, 2, statement, "来访管理", 1, "")
+                for scope in ("all", section.project):
+                    with self.subTest(scope=scope):
+                        response = search("访客登记记录保留多久？", scope, additions=(section,))
+                        self.assertEqual(response["status"], "answered" if duration else "insufficient")
+                        if duration:
+                            self.assertIn(statement, response["answer"])
+                            self.assertEqual(response["citations"][0]["start"], 2)
+                        else:
+                            self.assertEqual(response["citations"], [])
 
     def test_source_filters_apply_to_lexical_and_enhanced_results(self):
         for method in ("baseline", "hybrid"):

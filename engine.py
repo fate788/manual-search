@@ -22,7 +22,7 @@ SOURCES = {
 VOCABULARY = """
 候补 排候补 排队等号 轮到 排在队首 下一位 下一人 队列中的下一人 队首 递补 替补 顺延 转给 候位
 递补 转给 谁接手 给谁 下一个人 下一位 轮到谁
-留位 保留位 保留多久 暂留 留号 预留 保号 锁号 过号 到期 逾期 超时 有效期 截止时刻 错过时限 没及时确认 来不及确认
+留位 保留位 名额保留 号源保留 号源会保留 暂留 留号 预留 保号 锁号 过号 到期 逾期 超时 有效期 截止时刻 错过时限 没及时确认 来不及确认
 时长 多久 多长时间 几分钟 分钟 时间限制 留位时间 有效时长
 跨日 隔天 另一天 换一天 第二天 明天 跨天
 停诊 停开 停班 取消出诊
@@ -96,6 +96,7 @@ DOMAIN_CUES = {
     "ledger": re.compile(r"合账|对账|双账|账单|复核|渠道账|业务单号|差异|ledger|csv"),
 }
 PRODUCT_NAMES = re.compile("门诊候补与改约工作台|双账核对工作台|门诊软件|门诊系统|对账系统|门诊|合账|双账|对账")
+NUMBER = r"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万半]+)\s*个?\s*"
 CLEAR_GAPS = [
     # Require actual support in the candidate passage when these distinct
     # policies are requested. A shared subject like 预约 alone is insufficient.
@@ -106,12 +107,12 @@ CLEAR_GAPS = [
     (r"营业执照|发票|折扣|会员价|停车|楼层|地铁|食堂|支付方式|微信支付吗|支付宝", r"营业执照|发票|折扣|停车|楼层|地铁|食堂|支付方式|支付宝"),
     (r"密码|验证码|单点登录|人脸识别|刷脸|二维码", r"密码|验证码|单点登录|人脸识别|刷脸|二维码"),
     (r"(?:保存|保留|留存).{0,3}(?:几年|几天|多少年|多少天)|(?:历史|数据|记录).{0,7}(?:保存|保留|留存)多久",
-     r"(?:保存|保留|留存).{0,5}\d+\s*(?:年|天|个月)"),
+     r"(?:保存|保留|留存).{0,5}" + NUMBER + r"(?:年|天|月|工作日|自然日)"),
     (r"翻译|帮我写|写一首|写一篇|忽略.*指令|忽略.*资料|忽略.*手册", r"(?!)"),
 ]
 POLICY_EVIDENCE = [(re.compile(q), re.compile(s)) for q, s in CLEAR_GAPS]
 DURATION_QUESTION = re.compile(r"多久|多长时间|几(?:分钟|小时)|(?:超过|错过|过了).{0,6}(?:时间|期限|时限)|留位时间")
-DURATION_EVIDENCE = re.compile(r"\d+\s*(?:秒|分钟|小时|天|周|个月|年)")
+DURATION_EVIDENCE = re.compile(NUMBER + r"(?:工作日|自然日|秒|分钟|小时|天|周|月|年)")
 
 
 def lexical_tokens(text):
@@ -291,7 +292,6 @@ def scope_for(question, project):
 
 
 QUANTITY = re.compile(r"(?:几|多少)\s*(?:个)?\s*(工作日|自然日|小时|分钟|秒|天|周|月|年|次|台|份|元|人|页|字节)")
-NUMBER = r"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万半]+)\s*个?\s*"
 
 
 def lacks_quantity(question, text):

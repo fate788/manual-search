@@ -6,6 +6,12 @@
 
 ![支持工作台](docs/preview.webp)
 
+## 快速开始
+
+在首页点「查看演示答案」，可以直接查询门诊演示手册里的留位期限。答复引用手册的版本和段落，点「在手册中定位」可查看上下文。这个查询只读取内置手册。
+
+用于自己团队的资料时，点「导入手册」，上传 UTF-8 编码的 Markdown 或 TXT，也可以粘贴正文。点「发布并查询」后，页面会把查询范围限定在刚发布的手册。先问一条同事常问的业务问题，确认答案和出处都正确。
+
 ## 选择工作区
 
 | 入口 | 数据保存 | 回答方式 |
@@ -37,7 +43,7 @@ python run_with_model.py
 
 ## 五分钟体验一次真实的知识维护流程
 
-1. 在支持工作台进入「导入手册」，选用设备借用示例，发布初版。也可以导入自己的 Markdown、TXT 文件或粘贴正文。
+1. 在首页或演示答复下方选择「体验补齐手册」，发布设备借用手册的初版。可先查一次已有的申请材料或归还流程。
 2. 限定这本手册，问「备用电脑每次续借最多能延长几个工作日？」。初版只有申领和归还条款，登记待补问题。
 3. 打开同一本手册发布修订，填入示例新版，核对新增的「续借期限」后发布。
 4. 回到待补问题，选择新版中说明“三个工作日”的条款，复核后结案。重新提问，查到新条款后复制答复和出处。
@@ -45,7 +51,7 @@ python run_with_model.py
 
 ## 工作流设计
 
-把支持请求与知识文章放在同一处理流程，是 Jira Service Management 和 Zendesk 文档中可见的做法。这一版将其落在具体的三步操作上：支持人员记录缺口，维护人员补充原文，最终的处理记录保留条款及版本。[Jira Service Management 服务台资源](https://support.atlassian.com/jira-service-management-cloud/docs/what-are-help-resources/) · [Zendesk 知识反馈](https://support.zendesk.com/hc/en-us/articles/4408826160922-Flagging-articles-for-updates-while-working-on-tickets)
+Jira Service Management 将知识库作为服务台的资料来源。Zendesk 将检索、引用与标记待更新放在支持人员的工作区。手册检索室把首次查询和导入放在首页，用户可以从答复直接打开出处，遇到缺失条款时也可以登记问题，处理后保留对应的手册版本。[Jira Service Management 知识库](https://support.atlassian.com/jira-service-management-cloud/docs/understand-how-to-add-knowledge-to-your-service-project/) · [Zendesk 工作区知识操作](https://support.zendesk.com/hc/en-us/articles/5581313653530-Using-help-center-content-in-your-tickets-without-leaving-Agent-Workspace)
 
 ## 实现
 

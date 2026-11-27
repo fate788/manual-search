@@ -20,7 +20,9 @@ document.querySelectorAll("[data-icon]").forEach(el => { el.innerHTML = icon(el.
 const portable = Boolean(window.manualOffline);
 $("workspace-mode").textContent = portable ? "此浏览器工作区" : "本机团队工作区";
 const titles = {ask:"支持工作台",read:"手册库",gaps:"待补问题",evaluation:"检索评测",publish:"发布手册"};
-const examples = [["clinic","候补的号能留多久？"],["ledger","再次运行相同样例，会创建新批次吗？"]];
+const demoQuestion = "门诊候补成功后，号源会保留多久？";
+const demoLink = "#ask?"+new URLSearchParams({q:demoQuestion,project:"clinic",demo:"1"});
+const workflowExample = window.manualWorkflowExample;
 let documents=[], sections=[], gaps=[], lastAnswer=null, lastGap=null, report=null;
 let revision=0, activeAsk=null, returnGap="", noticeTimer=0, gapReason="feedback", focusFilter=false;
 let context={view:"ask", parts:[], params:new URLSearchParams()};
@@ -48,6 +50,7 @@ function dateLabel(value){
 function badge(d){return `<span class="doc-icon ${d.id==="ledger"?"ledger":isTeam(d)?"team":""}">${icon("file")}</span>`;}
 function btn(href,text,kind="secondary",symbol=""){return `<a class="btn ${kind}" href="${esc(href)}">${symbol?icon(symbol):""}${esc(text)}</a>`;}
 function header(title,desc="",actions=""){
+  $("page-heading").closest(".page-title").hidden=false;
   $("page-heading").textContent=title;$("page-caption").textContent=desc;$("page-caption").hidden=!desc;
   $("page-actions").innerHTML=actions;
 }
@@ -63,7 +66,7 @@ async function api(url, options) {
 const post=(url,payload,signal)=>api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal});
 function picker(name,value,items,label){
   const selected=items.find(([v])=>String(v)===String(value)) || items[0];
-  const list=items.map(([v,t])=>`<button type="button" data-pick="${esc(v)}" aria-pressed="${String(v)===String(selected[0])}">${esc(t)}</button>`).join("");
+  const list=items.map(([v,t])=>`<button type="button" data-pick="${esc(v)}" aria-pressed="${String(v)===String(selected[0])}"><span>${esc(t)}</span><span class="pick-mark" aria-hidden="true">✓</span></button>`).join("");
   return `<details class="picker" data-picker="${esc(name)}" data-value="${esc(selected[0])}"><summary aria-label="${esc(label+"，"+selected[1])}">${icon("filter")}<span>${esc(selected[1])}</span></summary><div class="picker-list" role="group" aria-label="${esc(label)}">${list}</div></details>`;
 }
 function scopes(){
@@ -78,19 +81,32 @@ function docRow(d){
   const type=isTeam(d)?"团队手册":"内置手册";
   return `<a class="doc-row" href="${esc(readLink(d.id))}">${badge(d)}<div class="doc-copy"><strong>${esc(d.title)}</strong><span>${type} · ${esc(d.version)} · ${esc(d.sections)} 段原文</span></div><i class="doc-arrow" aria-hidden="true">›</i></a>`;
 }
-function searchForm(q,scope){
-  const sampleLinks=examples.map(([p,t])=>`<button type="button" data-example="${esc(askLink(t,p))}">${esc(t.replace(/[？?]$/,""))}</button>`).join("");
-  return `<section class="hero ${q?"compact":""}" aria-label="查证手册"><div class="hero-inner"><h2>查证手册</h2><form id="ask-form"><div class="searchbox">${icon("search")}<label for="question" class="sr-only">你的问题</label><input id="question" type="text" autocomplete="off" maxlength="500" required value="${esc(q)}" placeholder="输入支持问题，查找答案和原文出处"><button class="btn primary" type="submit">查询${icon("arrow")}</button></div><div class="search-tools">${picker("scope",scope,scopes(),"查询范围")}<div class="suggestions"><span>常用</span>${sampleLinks}</div></div></form></div></section>`;
+function searchForm(q,scope,landing){
+  const placeholder=scope==="clinic"||(landing&&scope==="all") ? "例如：号源保留多久？" : "输入你想核对的问题";
+  return `<section class="hero ${landing?"start-hero":"compact"}" aria-label="查询手册"><div class="hero-inner">
+    ${landing?'<h1>查手册，给有出处的答复</h1><p class="hero-caption">输入员工或客户的问题，找到现行条款，复制答复时带上原文出处。</p>':""}
+    <form id="ask-form"><div class="searchbox">${icon("search")}<label for="question" class="sr-only">你的问题</label><input id="question" type="text" autocomplete="off" maxlength="500" required value="${esc(q)}" placeholder="${placeholder}"><button class="btn primary" type="submit">查询${icon("arrow")}</button></div>
+    <div class="search-tools"><span>查找范围</span>${picker("scope",scope,scopes(),"查询范围")}${!landing&&scope!=="all"?`<a class="text-link" href="${esc(readLink(scope))}">打开原文 →</a>`:""}</div></form></div></section>`;
+}
+function quickStart() {
+  return `<section class="quick-grid" aria-label="快速开始">
+    <article class="quick-card"><span class="quick-icon" aria-hidden="true">${icon("search")}</span><div class="quick-copy"><h2>先看一次查询结果</h2><p>${demoQuestion}</p></div><a class="btn primary" href="${esc(demoLink)}">查看演示答案${icon("arrow")}</a></article>
+    <article class="quick-card"><span class="quick-icon" aria-hidden="true">${icon("upload")}</span><div class="quick-copy"><h2>导入自己的手册</h2><p>上传 Markdown、TXT，或直接粘贴正文。</p></div>${btn("#publish","导入手册","secondary","arrow")}</article>
+  </section>`;
 }
 function gapRow(g,href,selected=false){
   return `<a class="gap-row" href="${esc(href)}" ${selected?'aria-current="true"':""}><div class="doc-copy"><strong>${esc(g.question)}</strong><span>${esc(docName(g.project))} · ${esc(dateLabel(g.createdAt))}</span></div><i class="doc-arrow" aria-hidden="true">›</i></a>`;
+}
+function workflowHref(){
+  const existing=documents.find(d=>isTeam(d)&&d.title===workflowExample.title);
+  return existing?readLink(existing.id):"#publish?example=1";
 }
 function home(){
   const open=gaps.filter(g=>g.status==="open");
   const team=documents.filter(isTeam);
   const sorted=[...team].reverse().concat(documents.filter(d=>!isTeam(d))).slice(0,4);
-  const trials=!team.length?`<div class="example-link"><div><b>IT 服务台 · 备用设备借用</b><p>用示例条款试一次发布与补充依据。</p></div><a class="text-link" href="#publish?example=1">试用手册 →</a></div>`:"";
-  return `<div class="dashboard-grid"><section class="panel"><header class="section-head"><h2>现行手册 <span class="count">${documents.length}</span></h2><a class="text-link" href="#read">查看手册库 →</a></header>${sorted.map(docRow).join("") || '<p class="feedback">导入第一份手册后即可查证。</p>'}${trials}</section><section class="panel"><header class="section-head"><h2>待补问题 <span class="count">${open.length}</span></h2><a class="text-link" href="#gaps">查看队列 →</a></header>${open.length?open.slice(0,3).map(g=>gapRow(g,gapLink("open",g.id))).join(""):'<div class="empty-brief"><span class="empty-icon">'+icon("inbox")+'</span><div><strong>暂无待处理问题</strong><p>把一线反馈交给手册维护人员核对。</p><button type="button" class="action-link empty-action" data-register="manual">登记待补问题 →</button></div></div>'}</section></div>`;
+  return `<div class="dashboard-grid"><section class="panel"><header class="section-head"><h2>现行手册 <span class="count">${documents.length}</span></h2><a class="text-link" href="#read">查看手册库 →</a></header>${sorted.map(docRow).join("") || '<p class="feedback">导入第一份手册后即可查证。</p>'}</section><section class="panel"><header class="section-head"><h2>待补问题 <span class="count">${open.length}</span></h2><a class="text-link" href="#gaps">查看队列 →</a></header>${open.length?open.slice(0,3).map(g=>gapRow(g,gapLink("open",g.id))).join(""):'<div class="empty-brief"><span class="empty-icon">'+icon("inbox")+'</span><div><strong>暂无待处理问题</strong><p>手册缺少某条规定时，可以登记问题并跟进补写。</p><button type="button" class="action-link empty-action" data-register="manual">登记待补问题 →</button></div></div>'}</section></div>
+    <div class="workflow-link"><span>${icon("books")} 手册里没写到的规定怎么补？</span><a class="text-link" href="${esc(workflowHref())}">体验补齐手册 →</a></div>`;
 }
 function highlighted(section, answer=""){
   const t=section.text;
@@ -104,28 +120,48 @@ function highlighted(section, answer=""){
 function sourceCard(s,index,answer) {
   return `<details class="source-box" id="evidence-${index}" ${index===0?"open":""}><summary><span>${esc(s.title)}<span>${esc(s.document)} · ${esc(s.version)} · ${esc(lineRange(s))}</span></span></summary><div class="source-body" tabindex="-1"><blockquote>${highlighted(s,answer)}</blockquote><div class="source-links"><a href="${esc(readLink(s.project,s.id,s.revision))}">在手册中定位 →</a>${external(s.sourceUrl||s.url,"外部原文")}</div></div></details>`;
 }
-function drawAnswer(q,scope,r){
+function drawAnswer(q,scope,r,demo){
   const ok=r.status==="answered";
   const cited=new Set(r.citations.map(s=>s.id)),other=r.results.filter(s=>!cited.has(s.id));
   const mode=ok?(r.mode==="model"?"本地模型整理":"原文摘录"):"资料不足";
   const evidence=ok?r.citations.map((s,i)=>sourceCard(s,i,r.answer)).join(""):documents.filter(d=>scope==="all"||d.id===scope).map(docRow).join("");
   const related=other.length?`<details class="drop more"><summary>其他匹配段落 · ${other.length}</summary><ul class="result-list">${other.map(s=>`<li><a href="${esc(readLink(s.project,s.id,s.revision))}">${esc(s.title)}</a><span class="meta">${esc(lineRange(s))}</span></li>`).join("")}</ul></details>`:"";
-  return `<div class="answer-grid"><article class="panel answer-main"><div class="mode">${icon(ok?"file":"inbox")} ${mode}</div><h2 id="answer-title" tabindex="-1">${esc(q)}</h2><p class="answer-text">${esc(r.answer)}</p>${r.modeNote && r.resolutionId ? '<p class="hint resolution-hint">已由维护人员核对依据</p>' : ''}<div class="answer-actions">${ok?'<button type="button" class="btn secondary" data-copy-answer>复制答复与出处</button>':""}<button class="${ok?"action-link":"btn primary"}" type="button" data-register="${ok?"feedback":"insufficient"}">${ok?"依据不全，登记待补":"登记待补问题"}</button><a class="text-link" href="#ask">新查询</a></div><div id="reply-copy"></div></article><aside class="panel answer-side"><h2>${ok?"引用原文":"已查范围"}</h2>${evidence}${related}</aside></div>`;
+  const afterDemo=demo?`<div class="workflow-link"><span>${icon("books")} 试试从登记问题到补齐手册的流程。</span><a class="text-link" href="${esc(workflowHref())}">体验补齐手册 →</a></div>`:"";
+  return `<div class="answer-grid"><article class="panel answer-main"><div class="mode">${icon(ok?"file":"inbox")} ${demo?"演示手册 · ":""}${mode}</div><h2 id="answer-title" tabindex="-1">${esc(q)}</h2><p class="answer-text">${esc(r.answer)}</p>${r.modeNote && r.resolutionId ? '<p class="hint resolution-hint">已由维护人员核对依据</p>' : ''}<div class="answer-actions">${ok?'<button type="button" class="btn secondary" data-copy-answer>复制答复与出处</button>':""}<button class="${ok?"action-link":"btn primary"}" type="button" data-register="${ok?"feedback":"insufficient"}">${ok?"依据不全，登记待补":"登记待补问题"}</button><a class="text-link" href="#ask">新查询</a></div><div id="reply-copy"></div></article><aside class="panel answer-side"><h2>${ok?"引用原文":"已查范围"}</h2>${evidence}${related}</aside></div>${afterDemo}`;
 }
 async function drawDesk(params,n){
-  const q=(params.get("q")||"").trim(),scope=params.get("project")||"all";
-  header(q?"手册查证":"支持工作台",q?"":"查询产品规则，核对出处，跟进知识库里尚未解决的问题。",btn("#publish","导入手册","secondary","plus"));
-  $("view").innerHTML=searchForm(q,scope)+'<div id="ask-output"></div>';
-  if(!q){$("ask-output").innerHTML=home();return;}
+  const q=(params.get("q")||"").trim();
+  const selected=params.get("project"),scope=selected || documents.find(isTeam)?.id || "all";
+  const demo=params.get("demo")==="1" && scope==="clinic" && q===demoQuestion;
+  const landing=!q && !selected;
+  const ready=!q && isTeam(documents.find(d=>d.id===scope)) && params.get("ready")==="1";
+  header(demo?"演示答复":q?"手册查证":ready?"手册已就绪":"查询手册",
+    ready?`已将查询限定在「${docName(scope)}」。输入一条问题，试着找到刚导入的原文。`:
+    demo?"来自门诊预约演示手册，可打开条款核对结果。":"",
+    btn("#publish","导入手册","secondary","plus"));
+  $("page-heading").closest(".page-title").hidden=landing;
+  $("view").innerHTML=searchForm(q,scope,landing)+'<div id="ask-output"></div>';
+  if(!q){
+    if(landing)$("ask-output").innerHTML=quickStart()+home();
+    if(ready)$("question").focus();
+    return;
+  }
   const key=scope+"\n"+q;
-  if(lastAnswer?.key===key){$("ask-output").innerHTML=drawAnswer(q,scope,lastAnswer.result);return;}
+  if(lastAnswer?.key===key){
+    lastAnswer.hash=location.hash;
+    $("ask-output").innerHTML=drawAnswer(q,scope,lastAnswer.result,demo);
+    return;
+  }
   $("ask-output").innerHTML='<p class="feedback busy" role="status">正在查找相关段落…</p>';
   activeAsk=new AbortController();
   const result=await post("/api/ask",{question:q,project:scope},activeAsk.signal);
   if(n!==revision)return;
   lastAnswer={key,question:q,project:scope,result,hash:location.hash};
-  $("ask-output").innerHTML=drawAnswer(q,scope,result);
-  $("answer-title").focus({preventScroll:true});
+  $("ask-output").innerHTML=drawAnswer(q,scope,result,demo);
+  const title=$("answer-title");
+  title.focus({preventScroll:true});
+  const bounds=title.getBoundingClientRect();
+  if(bounds.top<0 || bounds.bottom>innerHeight-100)title.scrollIntoView({block:"center"});
 }
 
 
@@ -158,8 +194,9 @@ async function reader(project,sectionId,params,n){
   const versions=(doc.versions||[{revision:1,version:doc.version}]).slice().sort((a,b)=>b.revision-a.revision).map(v=>[v.revision,v.version+(v.revision===doc.revision?" · 现行":" · 历史")]);
   header(doc.title,(archived?"历史版本":"现行版本")+" · "+snapshot.version+" · "+rows.length+" 段原文",
     isTeam(doc)?btn("#publish/"+pathPart(project),"发布新版","primary","upload"):btn("#read","返回手册库"));
-  const queryLink = doc.title===window.manualWorkflowExample?.title
-    ? '<a class="action-link" href="'+esc(askLink(window.manualWorkflowExample.question,project))+'">试问续借期限 →</a>'
+  const isWorkflow=doc.title===workflowExample.title;
+  const queryLink = isWorkflow
+    ? '<a class="action-link" href="'+esc(askLink(workflowExample.question,project))+'">试问续借期限 →</a>'
     : '<a class="action-link" href="#ask?project='+pathPart(project)+'">在本册中查证 →</a>';
   const returnLink=lastAnswer?`<a class="action-link" href="${esc(lastAnswer.hash)}">← 返回上次查询</a>`:"";
   const body=[...groups].map(([title,items])=>`<section class="manual-chapter"><h3>${esc(title)}</h3>${items.map(s=>{
@@ -169,13 +206,19 @@ async function reader(project,sectionId,params,n){
     const href=readLink(project,s.id,ver);
     return `<article class="section-item ${selected?"is-linked":""}" id="passage-${esc(s.id)}" tabindex="-1"><a class="section-id" href="${esc(href)}">${esc(lineRange(s))}</a><p>${html}</p><div class="source-links"><button type="button" data-copy-link="${esc(href)}">复制段落链接</button>${selected?returnLink:""}</div></article>`;
   }).join("")}</section>`).join("");
-  $("view").innerHTML=`<div class="reader-layout"><aside class="panel reader-index"><h2>章节目录</h2><nav aria-label="章节">${[...groups].map(([title,items])=>`<a href="${esc(readLink(project,items[0].id,ver))}">${esc(title)}</a>`).join("")}</nav></aside><article class="panel reader-paper"><div class="reader-meta">${picker("version",ver,versions,"当前阅读版本")}${external(snapshot.sourceUrl||snapshot.url,"查看来源")}${queryLink}${returnLink}</div>${sectionId&&!chosen?'<p class="feedback">这个版本未收录所指定的段落。</p>':""}${body}</article></div>`;
+  const practice=isWorkflow&&!sectionId&&!archived?`<section class="reader-practice panel"><div><h2>试问这份手册</h2><p>可先问有明确条款的问题，再查手册初版里缺失的续借期限。</p></div><div class="practice-links">${workflowExample.starterQuestions.map(item=>btn(askLink(item.question,project),item.label)).join("")}${btn(askLink(workflowExample.question,project),"续借期限","primary","search")}</div></section>`:"";
+  $("view").innerHTML=practice+`<div class="reader-layout"><aside class="panel reader-index"><h2>章节目录</h2><nav aria-label="章节">${[...groups].map(([title,items])=>`<a href="${esc(readLink(project,items[0].id,ver))}">${esc(title)}</a>`).join("")}</nav></aside><article class="panel reader-paper"><div class="reader-meta">${picker("version",ver,versions,"当前阅读版本")}${external(snapshot.sourceUrl||snapshot.url,"查看来源")}${queryLink}${returnLink}</div>${sectionId&&!chosen?'<p class="feedback">这个版本未收录所指定的段落。</p>':""}${body}</article></div>`;
   if(chosen){const el=$("passage-"+chosen.id);el.focus({preventScroll:true});el.scrollIntoView({block:"start"});}
 }
 function exampleContent(project){
-  const e=window.manualWorkflowExample;
+  const e=workflowExample;
   $("doc-title").value=e.title;$("doc-content").value=project?e.updated:e.initial;
   $("file-label").textContent=project?"已填入含续借条款的示例":"已填入设备借用示例";
+  if(!project)$("publish-submit").textContent="发布示例手册";
+}
+function updatePublishButton() {
+  const form=$("publish-form");
+  if(!form.dataset.project)$("publish-submit").textContent=$("doc-title").value.trim()===workflowExample.title?"发布示例手册":"发布并查询";
 }
 async function publisher(project,params,n){
   let data;
@@ -185,14 +228,23 @@ async function publisher(project,params,n){
     if(n!==revision)return;
   }
   const doc=data?.document;
-  header(project?"发布手册新版":"导入团队手册",project?"发布后默认检索新版，旧引用继续定位到原版本。":"发布后即可在工作台检索，并把原文作为支持答复的依据。",btn(project?readLink(project):"#read","返回手册库"));
-  const allowedExample=!project || doc.title===window.manualWorkflowExample?.title;
+  const exampleRoute=params.get("example")==="1";
+  const existing=!project && exampleRoute && documents.find(d=>isTeam(d)&&d.title===workflowExample.title);
+  if(existing){go(readLink(existing.id));return;}
+  header(project?"发布手册新版":exampleRoute?"体验补齐手册":"导入自己的手册",
+    project?"新版发布后会用于后续查询。已有引用仍能打开当时的版本。":
+    exampleRoute?"先发布设备借用手册，再试问初版里缺失的续借规定。":"选一份 Markdown 或 TXT 文件，也可以直接粘贴正文。发布后即可在这份手册里查询。",
+    btn(project?readLink(project):"#read","返回手册库"));
+  const allowedExample=!project || doc.title===workflowExample.title;
   $("view").innerHTML=`<div class="publish-layout"><form class="panel form-panel" id="publish-form" data-project="${esc(project||"")}" data-revision="${esc(doc?.revision||"")}" novalidate><h2>${project?"修订内容":"手册内容"}</h2><div class="upload">${icon("upload")}<span id="file-label">Markdown / TXT · UTF-8 · 最大 256 KiB</span><label class="btn secondary">选择文件<input id="doc-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" aria-label="选择手册文件"></label></div>
     <label class="field">手册名称<input id="doc-title" required maxlength="96" value="${esc(doc?.title||"")}" placeholder="例如：IT 服务台设备借用手册"></label>
-    <label class="field">来源网址 <em>选填，可填写团队文档链接</em><input id="doc-url" type="url" value="${esc(doc?.sourceUrl||doc?.url||"")}" placeholder="https://"></label>
-    <label class="field">正文<textarea id="doc-content" required rows="10" placeholder="粘贴条款正文，用 Markdown 标题划分章节。">${esc(data?.content||"")}</textarea></label>
-    <p class="form-error" role="alert" id="publish-error" hidden></p><div class="import-foot"><span class="hint">${project?"当前版本 "+esc(doc.version):"保存为第一个发布版本"}</span><button type="submit" class="btn primary">${project?"发布新版":"发布手册"}${icon("arrow")}</button></div></form><aside class="panel import-side"><h2>${allowedExample?"设备借用示例":"版本留档"}</h2><p>${allowedExample?(project?"在新版加入备用设备的续借期限，再用新条款处理待补问题。":"导入一份可编辑的 IT 手册，体验发布、查证与补充规则。"):"旧答复保留引用的原始版本。发布后可回到待补问题，为对应问题选择新依据。"}</p>${allowedExample?'<button type="button" class="btn secondary" data-fill-example>填入设备借用示例</button>':""}</aside></div>`;
-  if(params.get("example")==="1"&&allowedExample)exampleContent(project);
+    <label class="field">正文<textarea id="doc-content" required rows="8" placeholder="粘贴条款正文。使用 Markdown 标题，可以按章节查阅原文。">${esc(data?.content||"")}</textarea></label>
+    <details class="drop import-source" ${doc?.sourceUrl||doc?.url?"open":""}><summary>来源网址（选填）</summary><input class="copy-url" id="doc-url" type="url" aria-label="来源网址" value="${esc(doc?.sourceUrl||doc?.url||"")}" placeholder="https://"></details>
+    <p class="form-error" role="alert" id="publish-error" hidden></p><div class="import-foot"><span class="hint">${project?"当前版本 "+esc(doc.version):"发布后保留正文和版本"}</span><button id="publish-submit" type="submit" class="btn primary">${project?"发布新版":"发布并查询"}</button></div></form>
+    <aside class="panel import-side"><h2>${project?allowedExample?"补写续借规定":"版本留档":exampleRoute?"这次体验怎么走":"适合导入什么？"}</h2>
+    <p>${project?allowedExample?"用示例新版补上续借期限，发布后回到待补问题，选择这段新条款。":"先核对修订内容。发布新版后，可以用新版条款处理待补问题。":exampleRoute?"发布初版后，查一次申请材料或归还流程。试问续借期限，就会遇到手册需要补充的条款。":"内部制度、工单处理流程、设备借还说明都可以。先选一份同事常查的文档，发布后用一个常见问题验证引用。"}</p>
+    ${allowedExample?'<button type="button" class="btn secondary" data-fill-example>填入设备借用示例</button>':""}</aside></div>`;
+  if(exampleRoute&&allowedExample)exampleContent(project);
 }
 function eligible(g){
   return sections.filter(s=>g.project==="all"||s.project===g.project||(!isTeam(documents.find(d=>d.id===g.project))&&isTeam(documents.find(d=>d.id===s.project))));
@@ -289,7 +341,7 @@ async function navigate(){
   const {view,parts,params}=next, nav=view==="publish"?"read":view;
   document.querySelectorAll("[data-nav]").forEach(a=>{if(a.dataset.nav===nav)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
   $("crumb").textContent=titles[view];document.title=titles[view]+" · 手册检索室";
-  if(was.view!==view || was.parts[1]!==parts[1])window.scrollTo(0,0);
+  if(was.view!==view || was.parts[1]!==parts[1] || (view==="ask"&&String(was.params)!==String(params)))window.scrollTo(0,0);
   if($("gap-dialog").open)$("gap-dialog").close();
   $("view").setAttribute("aria-busy","true");
   try{
@@ -330,6 +382,8 @@ async function saveGap(form){
   finally{save.disabled=false;}
 }
 function revisionCheck(form){
+  const source=$("doc-url");
+  if(!source.validity.valid)source.closest("details").open=true;
   if(!form.reportValidity())return false;
   if(!$("doc-title").value.trim()||!$("doc-content").value.trim()){
     showError($("publish-error"),"请填写手册名称和正文。");return false;
@@ -350,7 +404,8 @@ async function saveDocument(form){
     const result=await post("/api/documents",payload);lastAnswer=null;
     notify(result.created?"手册已发布":"已打开相同内容的现行版本");
     if(returnGap){const jump=returnGap;returnGap="";go(jump);}
-    else go(readLink(result.document.id));
+    else if(project || payload.title===workflowExample.title)go(readLink(result.document.id));
+    else go("#ask?"+new URLSearchParams({project:result.document.id,ready:"1"}));
   }catch(e){if(err.isConnected)showError(err,e.message);}
   finally{save.disabled=false;}
 }
@@ -361,9 +416,12 @@ async function readFile(input){
     const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
     if(!text.trim())throw new Error("文件中没有正文。");
     if(!input.isConnected)return;
+    const currentTitle=$("doc-title").value.trim();
+    if(!currentTitle||(!$("publish-form").dataset.project&&currentTitle===workflowExample.title&&$("doc-content").value===workflowExample.initial))
+      $("doc-title").value=file.name.replace(/\.[^.]+$/,"").slice(0,96);
     $("doc-content").value=text;
-    if(!$("doc-title").value.trim())$("doc-title").value=file.name.replace(/\.[^.]+$/,"").slice(0,96);
     $("file-label").textContent=file.name;err.hidden=true;
+    updatePublishButton();
   }catch(e){if(err.isConnected)showError(err,e instanceof TypeError?"文件需要使用 UTF-8 编码。":e.message);}
   input.value="";
 }
@@ -394,8 +452,9 @@ function chooseOption(control){
   const menu=control.closest(".picker"),key=menu.dataset.picker,val=control.dataset.pick;
   if(key==="version"){go(readLink(context.parts[1],"",val));return;}
   menu.querySelectorAll("[data-pick]").forEach(b=>b.setAttribute("aria-pressed",String(control===b)));
-  menu.dataset.value=val;const summary=menu.querySelector("summary");summary.querySelector("span").textContent=control.textContent;
-  summary.setAttribute("aria-label",(key==="scope"?"查询范围":"涉及手册")+"，"+control.textContent);menu.open=false;summary.focus();
+  const label=control.firstElementChild.textContent;
+  menu.dataset.value=val;const summary=menu.querySelector("summary");summary.querySelector("span").textContent=label;
+  summary.setAttribute("aria-label",(key==="scope"?"查询范围":"涉及手册")+"，"+label);menu.open=false;summary.focus();
 }
 function closePickers(except){
   document.querySelectorAll(".picker[open]").forEach(menu=>{if(!menu.contains(except))menu.open=false;});
@@ -411,6 +470,7 @@ document.addEventListener("submit",e=>{
   else resolveGap(f);
 });
 document.addEventListener("input",e=>{
+  if(e.target.id==="doc-title")updatePublishButton();
   if(e.target.id==="library-filter")$("catalog-rows").innerHTML=catalogRows(e.target.value);
   if(e.target.id==="evidence-search"){
     const keep=$("resolve-form").querySelector('input[name=evidence]:checked')?.value;
@@ -431,7 +491,6 @@ document.addEventListener("click",e=>{
   const el=e.target.closest("button,a");if(!el)return;
   if(el.matches(".skip")){e.preventDefault();$("main").focus();return;}
   if(el.hasAttribute("data-pick"))chooseOption(el);
-  if(el.hasAttribute("data-example"))go(el.dataset.example);
   if(el.hasAttribute("data-register"))openGap(el.dataset.register);
   if(el.hasAttribute("data-dismiss"))$("gap-dialog").close();
   if(el.hasAttribute("data-fill-example"))exampleContent(context.parts[1]);
